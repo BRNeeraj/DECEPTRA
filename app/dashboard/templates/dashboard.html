@@ -1,0 +1,3586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DECEPTRA | Adaptive LLM Honeypot &amp; Threat Detection SOC</title>
+  <style>
+    :root {
+      color-scheme: dark;
+
+      /* Approved Enterprise Futuristic SOC Palette */
+      --bg-main: #0B1120;
+      --bg-secondary: #111827;
+      --bg-card: #1F2937;
+      --bg-card-hover: #263345;
+      --bg-input: #0F172A;
+
+      --primary-blue: #2563EB;
+      --primary-blue-hover: #1D4ED8;
+      --ai-cyan: #06B6D4;
+      --ai-cyan-tint: rgba(6, 182, 212, 0.12);
+      --ai-cyan-border: rgba(6, 182, 212, 0.38);
+
+      --text-primary: #F9FAFB;
+      --text-secondary: #9CA3AF;
+      --text-dim: #6B7280;
+      --border-default: #374151;
+      --border-subtle: #283344;
+
+      /* Threat Classification Colours */
+      --sev-low: #16A34A;
+      --sev-low-bg: rgba(22, 163, 74, 0.16);
+      --sev-low-border: rgba(22, 163, 74, 0.45);
+      --sev-low-text: #4ADE80;
+
+      --sev-medium: #F59E0B;
+      --sev-medium-bg: rgba(245, 158, 11, 0.16);
+      --sev-medium-border: rgba(245, 158, 11, 0.45);
+      --sev-medium-text: #FBBF24;
+
+      --sev-high: #DC2626;
+      --sev-high-bg: rgba(220, 38, 38, 0.18);
+      --sev-high-border: rgba(220, 38, 38, 0.48);
+      --sev-high-text: #F87171;
+
+      --sev-critical: #991B1B;
+      --sev-critical-bg: rgba(153, 27, 27, 0.36);
+      --sev-critical-border: rgba(220, 38, 38, 0.62);
+      --sev-critical-text: #FECACA;
+
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+
+      --sidebar-width: 262px;
+      --sidebar-collapsed-width: 74px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-block-size: 100dvh;
+      display: flex;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--ai-cyan);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .dashboard-reset-notice {
+      position: fixed;
+      inset-block-start: 72px;
+      inset-inline-end: 24px;
+      z-index: 10000;
+      max-inline-size: min(420px, calc(100vw - 32px));
+      padding: 11px 16px;
+      color: var(--text-primary);
+      background: var(--bg-card);
+      border: 1px solid var(--ai-cyan-border);
+      border-inline-start: 3px solid var(--ai-cyan);
+      border-radius: var(--radius-md);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+      animation: reset-notice-in 180ms ease-out;
+    }
+
+    @keyframes reset-notice-in {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================================
+       Shared Sidebar Navigation (#111827 Secondary Surface)
+       ========================================================================= */
+    aside.sidebar {
+      inline-size: var(--sidebar-width);
+      background-color: var(--bg-secondary);
+      border-inline-end: 1px solid var(--border-default);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      padding: 16px 12px;
+      position: sticky;
+      inset-block-start: 0;
+      block-size: 100dvh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      transition: inline-size 0.2s ease;
+    }
+
+    body.sidebar-collapsed aside.sidebar {
+      inline-size: var(--sidebar-collapsed-width);
+      padding-inline: 10px;
+    }
+
+    .brand-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 6px 14px;
+      margin-block-end: 10px;
+      border-block-end: 1px solid var(--border-subtle);
+    }
+
+    .brand-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: inherit;
+      min-inline-size: 0;
+    }
+
+    .brand-mark {
+      inline-size: 36px;
+      block-size: 36px;
+      border-radius: var(--radius-md);
+      background-color: var(--primary-blue);
+      border: 1px solid var(--ai-cyan-border);
+      display: grid;
+      place-items: center;
+      color: var(--text-primary);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .brand-subtitle {
+      font-size: 11px;
+      color: var(--ai-cyan);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    body.sidebar-collapsed .brand-text,
+    body.sidebar-collapsed .nav-label,
+    body.sidebar-collapsed .nav-section-label,
+    body.sidebar-collapsed .sidebar-status-details {
+      display: none;
+    }
+
+    body.sidebar-collapsed .brand-bar {
+      flex-direction: column;
+    }
+
+    .sidebar-toggle {
+      background: transparent;
+      border: 1px solid var(--border-default);
+      color: var(--text-secondary);
+      border-radius: var(--radius-sm);
+      inline-size: 28px;
+      block-size: 28px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .sidebar-toggle:hover {
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    nav.nav-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex-grow: 1;
+    }
+
+    .nav-section-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      padding: 10px 10px 4px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid transparent;
+      border-inline-start: 3px solid transparent;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-item svg {
+      inline-size: 17px;
+      block-size: 17px;
+      flex-shrink: 0;
+    }
+
+    .nav-item:hover {
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    .nav-item[aria-current="page"],
+    .nav-item.active {
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+      border-inline-start-color: var(--primary-blue);
+    }
+
+    .nav-item.nav-ai svg {
+      color: var(--ai-cyan);
+    }
+
+    .nav-item.nav-ai[aria-current="page"],
+    .nav-item.nav-ai.active {
+      border-inline-start-color: var(--ai-cyan);
+    }
+
+    body.sidebar-collapsed .nav-item {
+      justify-content: center;
+      padding-inline: 0;
+      border-inline-start-width: 1px;
+    }
+
+    .sidebar-status {
+      margin-block-start: 14px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 11px 12px;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    body.sidebar-collapsed .status-badge {
+      justify-content: center;
+    }
+
+    .status-dot {
+      inline-size: 8px;
+      block-size: 8px;
+      border-radius: 50%;
+      background-color: var(--sev-low);
+      flex-shrink: 0;
+    }
+
+    .status-dot.stopped {
+      background-color: var(--sev-high);
+    }
+
+    .sidebar-status-details {
+      margin-block-start: 7px;
+      display: grid;
+      gap: 2px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .sidebar-status-details strong {
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+    }
+
+    /* =========================================================================
+       Top Navigation Bar & Workspace
+       ========================================================================= */
+    .workspace-shell {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-main);
+    }
+
+    header.top-bar {
+      background-color: var(--bg-secondary);
+      border-block-end: 1px solid var(--border-default);
+      padding: 12px 26px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 25;
+    }
+
+    .top-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-inline-size: 0;
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 6px 8px;
+      cursor: pointer;
+    }
+
+    .page-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .page-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .notif-btn {
+      position: relative;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      color: var(--text-primary);
+      inline-size: 36px;
+      block-size: 36px;
+      border-radius: var(--radius-sm);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .notif-btn:hover {
+      background-color: var(--bg-card-hover);
+      border-color: var(--primary-blue);
+    }
+
+    .notif-count {
+      position: absolute;
+      inset-block-start: -5px;
+      inset-inline-end: -5px;
+      min-inline-size: 18px;
+      block-size: 18px;
+      padding-inline: 4px;
+      border-radius: 999px;
+      background-color: var(--sev-high);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+    }
+
+    #notifications-popover {
+      position: fixed;
+      inset-block-start: 62px;
+      inset-inline-end: 26px;
+      inset-inline-start: auto;
+      inline-size: min(380px, calc(100dvw - 28px));
+      max-block-size: 70dvh;
+      overflow-y: auto;
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      color: var(--text-primary);
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .sync-chip {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      padding: 5px 10px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+    }
+
+    main.main-content {
+      padding: 22px 26px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-inline-size: 1640px;
+      inline-size: 100%;
+    }
+
+    .view-section {
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .view-section.is-active {
+      display: flex;
+    }
+
+    /* =========================================================================
+       Buttons, Inputs, Filter Bars
+       ========================================================================= */
+    .btn {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      color: var(--text-primary);
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background-color: var(--bg-card-hover);
+      border-color: var(--primary-blue);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: var(--primary-blue);
+      border-color: var(--primary-blue);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--primary-blue-hover);
+      border-color: var(--primary-blue-hover);
+    }
+
+    .btn-cyan {
+      background-color: var(--ai-cyan-tint);
+      border-color: var(--ai-cyan-border);
+      color: var(--ai-cyan);
+    }
+
+    .btn-cyan:hover:not(:disabled) {
+      background-color: rgba(6, 182, 212, 0.22);
+      border-color: var(--ai-cyan);
+    }
+
+    .btn-sm {
+      padding: 4px 10px;
+      font-size: 12px;
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: flex-end;
+      background-color: var(--bg-secondary);
+      padding: 13px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-default);
+    }
+
+    .filter-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .filter-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .input-field, .select-field {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-default);
+      color: var(--text-primary);
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-family: inherit;
+      min-block-size: 34px;
+    }
+
+    .input-field:focus, .select-field:focus {
+      border-color: var(--primary-blue);
+      outline: none;
+    }
+
+    /* =========================================================================
+       KPI Grid, Cards, System Health, Charts
+       ========================================================================= */
+    .kpi-grid-6 {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+
+    .kpi-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      border-block-start: 3px solid var(--border-default);
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .kpi-card:hover {
+      background-color: var(--bg-card-hover);
+    }
+
+    .kpi-blue { border-block-start-color: var(--primary-blue); }
+    .kpi-cyan { border-block-start-color: var(--ai-cyan); }
+    .kpi-low { border-block-start-color: var(--sev-low); }
+    .kpi-medium { border-block-start-color: var(--sev-medium); }
+    .kpi-high { border-block-start-color: var(--sev-high); }
+    .kpi-critical { border-block-start-color: var(--sev-critical); }
+
+    .kpi-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .kpi-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+
+    .kpi-value {
+      font-size: 25px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .grid-2col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .grid-3col {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .grid-overview-mid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 0.9fr;
+      gap: 16px;
+    }
+
+    .grid-overview-low {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 16px;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      min-inline-size: 0;
+    }
+
+    .card-ai {
+      border-color: var(--ai-cyan-border);
+      border-inline-start: 3px solid var(--ai-cyan);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-block-end: 14px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .card-meta {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .section-heading-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .section-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Distribution Bars */
+    .dist-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-block-end: 10px;
+      font-size: 12px;
+    }
+
+    .dist-row:last-child {
+      margin-block-end: 0;
+    }
+
+    .dist-label {
+      inline-size: 116px;
+      flex-shrink: 0;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 500;
+    }
+
+    .dist-bar-track {
+      flex-grow: 1;
+      block-size: 8px;
+      background-color: var(--bg-main);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .dist-bar-fill {
+      block-size: 100%;
+      border-radius: 4px;
+      transition: inline-size 0.25s ease;
+    }
+
+    .dist-count {
+      inline-size: 106px;
+      white-space: nowrap;
+      text-align: end;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      color: var(--text-primary);
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+       AI Pipeline Steps Component (Page 4)
+       ========================================================================= */
+    .ai-intel-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-block-end: 16px;
+      padding: 15px 18px;
+      border: 1px solid rgba(6, 182, 212, .2);
+      border-radius: var(--radius-md);
+      background: linear-gradient(105deg, #111b2d 0%, #14243a 100%);
+    }
+    .ai-intel-copy { min-width: 0; }
+    .ai-intel-eyebrow { color: var(--ai-cyan); font: 700 10px var(--font-mono); letter-spacing: .1em; }
+    .ai-intel-title { margin-block: 5px; font-size: 17px; font-weight: 650; }
+    .ai-intel-subtitle { color: var(--text-secondary); font-size: 11.5px; }
+    .ai-event-verdict { flex: 0 0 auto; display: flex; gap: 18px; padding-inline-start: 18px; border-inline-start: 1px solid var(--border-default); }
+    .ai-event-verdict-item { display: grid; gap: 4px; }
+    .ai-event-verdict-value { color: var(--text-primary); font: 600 13px var(--font-mono); }
+    .ai-stage-card::after { content: '›'; position: absolute; inset-inline-end: -9px; inset-block-start: 42%; z-index: 2; color: var(--ai-cyan); font-size: 17px; font-weight: 700; }
+    .ai-stage-card:last-child::after { content: none; }
+    .ai-pipeline-track {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .ai-stage-card {
+      position: relative;
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-default);
+      border-block-start: 3px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+      transition: border-color .22s ease, transform .22s ease, background-color .22s ease;
+    }
+    .ai-stage-card[data-state="complete"] { border-block-start-color: var(--ai-cyan); }
+    .ai-stage-card[data-state="unavailable"] { border-block-start-color: #64748b; opacity: .76; }
+    .ai-stage-card[data-state="failed"] { border-block-start-color: #ef4444; }
+    .ai-stage-state { color: var(--text-secondary); font: 600 9px var(--font-mono); letter-spacing: .06em; }
+    .ai-stage-card[data-state="complete"] .ai-stage-state { color: var(--ai-cyan); }
+    .ai-analysis-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin-block-start: 14px; }
+    .ai-evidence-card { background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px; min-width: 0; }
+    .ai-evidence-value { margin-block-start: 5px; font-size: 12px; line-height: 1.55; color: var(--text-primary); overflow-wrap: anywhere; }
+    .ai-analysis-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-block-end: 12px; }
+    .ai-command-focus { font: 12px var(--font-mono); color: var(--text-primary); overflow-wrap: anywhere; }
+    @media (max-width: 1180px) { .ai-pipeline-track { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+    @media (max-width: 1180px) {
+      .ai-stage-card:nth-child(4)::after { content: '↓'; inset-inline-end: 48%; inset-block-start: auto; inset-block-end: -13px; }
+    }
+    @media (max-width: 680px) {
+      .ai-pipeline-track { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .ai-analysis-grid { grid-template-columns: 1fr; }
+      .ai-intel-hero { align-items: flex-start; flex-direction: column; }
+      .ai-event-verdict { border-inline-start: 0; border-block-start: 1px solid var(--border-default); padding: 10px 0 0; }
+      .ai-stage-card:nth-child(even)::after { content: '↓'; inset-inline-end: 48%; inset-block-start: auto; inset-block-end: -13px; }
+    }
+
+
+    .ai-stage-num {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ai-cyan);
+      font-family: var(--font-mono);
+      letter-spacing: 0.06em;
+    }
+
+    .ai-stage-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .ai-stage-val {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      word-break: break-word;
+    }
+
+    /* =========================================================================
+       Badges & Threat Severity Indicators
+       ========================================================================= */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .badge-allow, .badge-low {
+      background-color: var(--sev-low-bg);
+      color: var(--sev-low-text);
+      border: 1px solid var(--sev-low-border);
+    }
+
+    .badge-flag, .badge-medium {
+      background-color: var(--sev-medium-bg);
+      color: var(--sev-medium-text);
+      border: 1px solid var(--sev-medium-border);
+    }
+
+    .badge-block, .badge-high {
+      background-color: var(--sev-high-bg);
+      color: var(--sev-high-text);
+      border: 1px solid var(--sev-high-border);
+    }
+
+    .badge-escalate, .badge-critical {
+      background-color: var(--sev-critical-bg);
+      color: var(--sev-critical-text);
+      border: 1px solid var(--sev-critical-border);
+    }
+
+    .badge-ai {
+      background-color: var(--ai-cyan-tint);
+      color: var(--ai-cyan);
+      border: 1px solid var(--ai-cyan-border);
+    }
+
+    .risk-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      font-size: 11px;
+    }
+
+    .risk-low { background-color: var(--sev-low-bg); color: var(--sev-low-text); border: 1px solid var(--sev-low-border); }
+    .risk-med { background-color: var(--sev-medium-bg); color: var(--sev-medium-text); border: 1px solid var(--sev-medium-border); }
+    .risk-high { background-color: var(--sev-high-bg); color: var(--sev-high-text); border: 1px solid var(--sev-high-border); }
+    .risk-crit { background-color: var(--sev-critical-bg); color: var(--sev-critical-text); border: 1px solid var(--sev-critical-border); }
+
+    /* =========================================================================
+       Tables (Accessible, Sticky, Sortable)
+       ========================================================================= */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(540px, 66dvh);
+      scrollbar-gutter: stable;
+      container-type: inline-size;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-default);
+      background-color: var(--bg-card);
+    }
+
+    table {
+      inline-size: 100%;
+      min-inline-size: 660px;
+      border-collapse: separate;
+      border-spacing: 0;
+      text-align: start;
+      font-size: 12.5px;
+    }
+
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background-color: var(--bg-secondary);
+    }
+
+    th {
+      padding: 11px 14px;
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      border-block-end: 1px solid var(--border-default);
+      white-space: nowrap;
+    }
+
+    th:has(> button) {
+      padding: 0;
+    }
+
+    th > button.sort-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      inline-size: 100%;
+      min-block-size: 36px;
+      padding: 10px 14px;
+      background: transparent;
+      border: none;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      text-transform: inherit;
+      cursor: pointer;
+    }
+
+    th > button.sort-btn:hover {
+      color: var(--text-primary);
+      background-color: rgba(255, 255, 255, 0.04);
+    }
+
+    th .sort-indicator {
+      inline-size: 12px;
+      block-size: 12px;
+      opacity: 0.35;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    th[aria-sort] .sort-indicator {
+      opacity: 1;
+      color: var(--ai-cyan);
+    }
+
+    th[aria-sort="descending"] .sort-indicator {
+      transform: rotate(180deg);
+    }
+
+    td {
+      padding: 10px 14px;
+      border-block-end: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      vertical-align: middle;
+    }
+
+    tbody tr:hover {
+      background-color: var(--bg-card-hover);
+    }
+
+    .cell-mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cell-preview {
+      max-inline-size: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .pagination-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .pagination-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 44px 20px;
+      color: var(--text-secondary);
+    }
+
+    .empty-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-block-end: 6px;
+    }
+
+    .empty-desc {
+      font-size: 13px;
+      max-inline-size: 460px;
+      margin-inline: auto;
+      color: var(--text-secondary);
+    }
+
+    /* =========================================================================
+       Honeypot Terminal & Timeline Visualizations
+       ========================================================================= */
+    .terminal-shell {
+      background-color: #080d18;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .terminal-chrome {
+      background-color: var(--bg-secondary);
+      border-block-end: 1px solid var(--border-default);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .terminal-dots {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .terminal-dot {
+      inline-size: 10px;
+      block-size: 10px;
+      border-radius: 50%;
+    }
+
+    .terminal-output {
+      padding: 16px 18px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.65;
+      min-block-size: 360px;
+      max-block-size: 520px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .term-entry {
+      margin-block-end: 12px;
+      padding-block-end: 10px;
+      border-block-end: 1px dashed rgba(55, 65, 81, 0.55);
+    }
+
+    .term-entry:last-child {
+      border-block-end: none;
+    }
+
+    .term-prompt {
+      color: var(--sev-low-text);
+      font-weight: 600;
+    }
+
+    .term-meta {
+      margin-block-start: 4px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .timeline-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 15px 18px;
+    }
+
+    .timeline-meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .timeline-meta-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 600;
+    }
+
+    .timeline-meta-val {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .risk-chart-wrapper {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+    }
+
+    .risk-svg, .activity-svg {
+      inline-size: 100%;
+      block-size: 155px;
+      display: block;
+      overflow: visible;
+    }
+
+    .timeline-track {
+      position: relative;
+      margin-inline-start: 14px;
+      padding-inline-start: 22px;
+      border-inline-start: 2px solid var(--border-default);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .timeline-node {
+      position: relative;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .timeline-node::before {
+      content: "";
+      position: absolute;
+      inset-inline-start: -29px;
+      inset-block-start: 18px;
+      inline-size: 12px;
+      block-size: 12px;
+      border-radius: 50%;
+      background-color: var(--bg-card);
+      border: 2px solid var(--ai-cyan);
+    }
+
+    .timeline-node.node-allow::before { border-color: var(--sev-low); background-color: var(--sev-low); }
+    .timeline-node.node-flag::before { border-color: var(--sev-medium); background-color: var(--sev-medium); }
+    .timeline-node.node-block::before { border-color: var(--sev-high); background-color: var(--sev-high); }
+    .timeline-node.node-escalate::before { border-color: var(--sev-critical); background-color: var(--sev-critical); }
+
+    .code-box {
+      background-color: var(--bg-main);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill {
+      background-color: var(--bg-main);
+      border: 1px solid var(--border-default);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--ai-cyan);
+    }
+
+    .notice-banner {
+      background-color: var(--ai-cyan-tint);
+      border: 1px solid var(--ai-cyan-border);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      font-size: 12.5px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .notice-banner svg {
+      color: var(--ai-cyan);
+      flex-shrink: 0;
+      margin-block-start: 2px;
+    }
+
+    /* Native Modal Dialog */
+    dialog:modal {
+      overscroll-behavior: contain;
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      padding: 0;
+      max-inline-size: 720px;
+      inline-size: 92%;
+      margin: auto;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
+    }
+
+    dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background-color: rgba(11, 17, 32, 0.8);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-block-end: 1px solid var(--border-default);
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .modal-body {
+      padding: 20px;
+      max-block-size: 75dvh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      font-weight: 600;
+      margin-block-end: 4px;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .btn-close {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      font-size: 20px;
+      inline-size: 30px;
+      block-size: 30px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .btn-close:hover {
+      color: var(--text-primary);
+      background-color: var(--bg-card-hover);
+    }
+
+    /* =========================================================================
+       Responsive Rules (Tablet & Mobile) + Print Support for Reports
+       ========================================================================= */
+    @media (max-width: 1240px) {
+      .kpi-grid-6 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 1180px) {
+      .grid-overview-mid, .grid-overview-low, .grid-3col, .grid-2col {
+        grid-template-columns: 1fr;
+      }
+      .ai-pipeline-track {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .grid-overview-low table th,
+    .grid-overview-low table td {
+      padding: 9px 10px;
+    }
+
+    .grid-overview-low .cell-preview {
+      max-inline-size: 165px;
+    }
+
+    @media (max-width: 860px) {
+      .mobile-menu-btn {
+        display: inline-flex;
+      }
+
+      aside.sidebar {
+        position: fixed;
+        inset-block: 0;
+        inset-inline-start: 0;
+        z-index: 40;
+        transform: translateX(-100%);
+        visibility: hidden;
+        pointer-events: none;
+        transition: transform 0.2s ease, visibility 0.2s ease;
+        inline-size: var(--sidebar-width);
+      }
+
+      body.mobile-drawer-open aside.sidebar {
+        transform: translateX(0);
+        visibility: visible;
+        pointer-events: auto;
+      }
+
+      body.sidebar-collapsed aside.sidebar {
+        inline-size: var(--sidebar-width);
+      }
+
+      body.sidebar-collapsed .brand-text,
+      body.sidebar-collapsed .nav-label,
+      body.sidebar-collapsed .nav-section-label,
+      body.sidebar-collapsed .sidebar-status-details {
+        display: block;
+      }
+
+      main.main-content {
+        padding: 16px 14px 32px;
+      }
+
+      header.top-bar {
+        padding: 12px 14px;
+      }
+
+      .ai-pipeline-track, .kpi-grid-6 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .detail-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    @media print {
+      aside.sidebar, header.top-bar, .filter-bar, .btn {
+        display: none !important;
+      }
+      body {
+        background: #ffffff;
+        color: #111827;
+      }
+      .card {
+        border: 1px solid #d1d5db;
+        background: #ffffff;
+        color: #111827;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Persistent 11-Page Enterprise Sidebar -->
+  <aside class="sidebar" id="app-sidebar" aria-label="Primary Sidebar">
+    <div class="brand-bar">
+      <a href="#overview" class="brand-link" data-view-link="overview">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2 4 5v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V5l-8-3Z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">DECEPTRA</div>
+          <div class="brand-subtitle">Adaptive LLM SOC</div>
+        </div>
+      </a>
+      <button type="button" class="sidebar-toggle" id="btn-toggle-sidebar" aria-label="Toggle sidebar navigation" aria-expanded="true">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M15 18l-6-6 6-6"/>
+        </svg>
+      </button>
+    </div>
+
+    <nav class="nav-menu" aria-label="Main Navigation">
+      <div class="nav-section-label">SOC Operations</div>
+      <a href="#overview" class="nav-item active" data-view="overview" id="nav-overview" aria-current="page">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span class="nav-label">Overview Dashboard</span>
+      </a>
+      <a href="#live-monitoring" class="nav-item" data-view="live-monitoring" id="nav-live">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12h4l3-7 4 14 3-7h6"/></svg>
+        <span class="nav-label">Live Threat Monitoring</span>
+      </a>
+      <a href="#honeypot-terminal" class="nav-item" data-view="honeypot-terminal" id="nav-terminal">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        <span class="nav-label">Honeypot Terminal</span>
+      </a>
+
+      <div class="nav-section-label">AI &amp; Classification</div>
+      <a href="#ai-analysis" class="nav-item nav-ai" data-view="ai-analysis" id="nav-ai">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="nav-label">AI Threat Analysis</span>
+      </a>
+      <a href="#threat-classification" class="nav-item" data-view="threat-classification" id="nav-classification">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span class="nav-label">Threat Classification</span>
+      </a>
+
+      <div class="nav-section-label">Sessions &amp; Forensics</div>
+      <a href="#sessions-section" class="nav-item" data-view="sessions" id="nav-sessions">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span class="nav-label">Session Management <span class="sr-only">Forensic Sessions</span></span>
+      </a>
+      <a href="#attack-timeline" class="nav-item" data-view="attack-timeline" id="nav-timeline">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8.5 7.5 15.5 11M15.5 13 8.5 16.5"/></svg>
+        <span class="nav-label">Attack Timeline</span>
+      </a>
+      <a href="#digital-forensics" class="nav-item" data-view="digital-forensics" id="nav-forensics">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="M9.5 12.5 11 14l3.5-3.5"/></svg>
+        <span class="nav-label">Digital Forensics</span>
+      </a>
+      <a href="#event-section" class="nav-item" data-view="events" id="nav-events">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span class="nav-label">Event Logs</span>
+      </a>
+
+      <div class="nav-section-label">Governance</div>
+      <a href="#reports" class="nav-item" data-view="reports" id="nav-reports">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg>
+        <span class="nav-label">Reports</span>
+      </a>
+      <a href="#settings" class="nav-item" data-view="settings" id="nav-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.41 1.09H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        <span class="nav-label">Settings</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-status" aria-live="polite">
+      <div class="status-badge">
+        <span class="status-dot" id="honeypot-status-dot"></span>
+        <span id="honeypot-status-text">LISTENING</span>
+      </div>
+      <div class="sidebar-status-details">
+        <div>SSH: <strong>127.0.0.1:<span id="honeypot-port">2222</span></strong></div>
+        <div>Active Sessions: <strong id="honeypot-sessions">0</strong></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="workspace-shell">
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Open navigation menu">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <div>
+          <h1 class="page-title" id="header-view-title">Threat Detection &amp; Security Operations Center</h1>
+          <p class="page-desc" id="header-view-desc">Adaptive LLM Honeypot with Real-Time Threat Classification &amp; Cryptographic Forensics</p>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <button type="button" class="live-pill" id="btn-toggle-autorefresh" aria-pressed="true" title="Toggle live telemetry polling">
+          <span class="status-dot" id="autorefresh-dot"></span>
+          <span id="autorefresh-label">LIVE MONITORING · 5s</span>
+        </button>
+
+        <button type="button" class="notif-btn" id="btn-notifications" popovertarget="notifications-popover" aria-label="Security threat notifications">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span class="notif-count" id="notif-badge-count">0</span>
+        </button>
+
+        <div id="notifications-popover" popover="auto" aria-label="Recent Security Alerts">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-block-end: 10px; padding-block-end: 8px; border-block-end: 1px solid var(--border-default);">
+            <strong style="font-size: 13px;">High &amp; Critical Security Alerts</strong>
+            <span class="badge badge-high" id="notif-summary-pill">0 Alerts</span>
+          </div>
+          <div id="notifications-list" style="display: grid; gap: 8px; font-size: 12px;">
+            <div style="color: var(--text-secondary);">Loading alert stream...</div>
+          </div>
+        </div>
+
+        <div class="sync-chip">Synced: <strong id="last-sync-time">--:--:--</strong></div>
+
+        <button type="button" class="btn" id="btn-reset-all-dashboard" title="Reset dashboard filters, layout, and preferences. Saved event history is preserved.">Reset All</button>
+        <button type="button" class="btn btn-primary" id="btn-refresh">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content" id="main-content">
+      <!-- ===================================================================
+           PAGE 1: OVERVIEW DASHBOARD
+           =================================================================== -->
+      <section class="view-section is-active" id="view-overview" aria-label="Overview Dashboard">
+        <!-- 6 Top Statistic Cards -->
+        <section class="kpi-grid-6" aria-label="Key Security Statistics">
+          <article class="kpi-card kpi-blue">
+            <div class="kpi-header"><div class="kpi-title">Total Sessions</div></div>
+            <div class="kpi-value" id="stat-total-sessions">0</div>
+            <div class="kpi-sub">Distinct SSH sessions</div>
+          </article>
+
+          <article class="kpi-card kpi-cyan">
+            <div class="kpi-header"><div class="kpi-title">Commands Analysed</div></div>
+            <div class="kpi-value" id="stat-total-events">0</div>
+            <div class="kpi-sub">Avg risk: <strong class="cell-mono" id="stat-avg-risk">0.0</strong>/100</div>
+          </article>
+
+          <article class="kpi-card kpi-low">
+            <div class="kpi-header"><div class="kpi-title">Active Sessions</div></div>
+            <div class="kpi-value" id="stat-active-sessions">0</div>
+            <div class="kpi-sub" id="stat-monitor-sub">127.0.0.1:2222</div>
+          </article>
+
+          <article class="kpi-card kpi-high">
+            <div class="kpi-header">
+              <div class="kpi-title">High-Risk Events</div>
+              <span class="badge badge-high">HIGH</span>
+            </div>
+            <div class="kpi-value" id="stat-block-count" style="color: var(--sev-high-text);">0</div>
+            <div class="kpi-sub">Blocked (60.0–84.9)</div>
+          </article>
+
+          <article class="kpi-card kpi-critical">
+            <div class="kpi-header">
+              <div class="kpi-title">Critical Threats</div>
+              <span class="badge badge-critical">CRITICAL</span>
+            </div>
+            <div class="kpi-value" id="stat-escalate-count" style="color: var(--sev-critical-text);">0</div>
+            <div class="kpi-sub">Escalated (&ge; 85.0)</div>
+          </article>
+
+          <article class="kpi-card kpi-low" id="kpi-health-card">
+            <div class="kpi-header">
+              <div class="kpi-title">System Health</div>
+              <span class="badge badge-low" id="overview-health-badge">CHECKING</span>
+            </div>
+            <div class="kpi-value" id="stat-system-health" style="font-size: 20px;">ONLINE</div>
+            <div class="kpi-sub" id="stat-health-workers">Workers: 0 · Port: 2222</div>
+          </article>
+        </section>
+
+        <!-- Charts & System Health Row -->
+        <section class="grid-overview-mid" aria-label="Threat Activity, Distribution and System Health">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Threat Activity Chart</h2>
+                <p class="card-meta">Risk profile across latest captured commands</p>
+              </div>
+              <span class="badge badge-ai" id="activity-sample-count">0 Events</span>
+            </div>
+            <div id="threat-activity-svg-container" style="min-block-size: 155px;"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">Threat Distribution</h2>
+              <span class="card-meta">Severity &amp; Taxonomy</span>
+            </div>
+            <div id="severity-distribution-container" style="margin-block-end: 14px;"></div>
+            <div style="border-block-start: 1px solid var(--border-subtle); padding-block-start: 12px;" id="category-distribution-container"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">System Health Panel</h2>
+              <span class="badge badge-low" id="sys-panel-badge">ACTIVE</span>
+            </div>
+            <div style="display: grid; gap: 10px; font-size: 12.5px;">
+              <div style="display: flex; justify-content: space-between; border-block-end: 1px solid var(--border-subtle); padding-block-end: 6px;">
+                <span style="color: var(--text-secondary);">SSH Honeypot State</span>
+                <strong class="cell-mono" id="rt-server-state">-</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between; border-block-end: 1px solid var(--border-subtle); padding-block-end: 6px;">
+                <span style="color: var(--text-secondary);">Bind Address</span>
+                <strong class="cell-mono" id="rt-listener-bind">127.0.0.1:2222</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between; border-block-end: 1px solid var(--border-subtle); padding-block-end: 6px;">
+                <span style="color: var(--text-secondary);">Active Workers</span>
+                <strong class="cell-mono" id="rt-active-workers">0</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between; border-block-end: 1px solid var(--border-subtle); padding-block-end: 6px;">
+                <span style="color: var(--text-secondary);">Flagged Events (FLAG)</span>
+                <strong class="cell-mono" id="stat-flag-count">0</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--text-secondary);">Host Isolation</span>
+                <strong style="color: var(--sev-low-text);">IN-MEMORY VFS</strong>
+              </div>
+            </div>
+            <div style="margin-block-start: 14px;" id="action-distribution-container"></div>
+          </article>
+        </section>
+
+        <!-- Recent Attacker Activity Table + AI Analysis Summary -->
+        <section class="grid-overview-low" aria-label="Recent Activity and AI Summary">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Recent Attacker Activity</h2>
+                <p class="card-meta">Latest commands recorded by the honeypot pipeline</p>
+              </div>
+              <button type="button" class="btn btn-sm" data-jump-view="events">View Event Logs</button>
+            </div>
+            <div class="table-wrapper" tabindex="0" role="region" aria-label="Recent Attacker Activity Table">
+              <table style="min-inline-size: 100%;">
+                <thead>
+                  <tr>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Session</th>
+                    <th scope="col">Command</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Policy</th>
+                    <th scope="col">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody id="recent-activities-body"></tbody>
+              </table>
+              <div id="recent-activities-empty" class="empty-state" style="display: none;">
+                <div class="empty-title">No Recent Attacker Activity</div>
+                <p class="empty-desc">Connect to 127.0.0.1:2222 via SSH to observe real-time events.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="card card-ai">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">AI Analysis Summary</h2>
+                <p class="card-meta">Hybrid ML &amp; policy-gated LLM posture</p>
+              </div>
+              <span class="badge badge-ai">AI CYAN</span>
+            </div>
+            <div style="display: grid; gap: 10px;">
+              <div class="code-box" style="padding: 10px 12px;">
+                <div class="modal-label">Latest analysed command · <span id="ov-ai-latest-class">Awaiting telemetry</span></div>
+                <div class="ai-command-focus" id="ov-ai-latest-command">No analysed commands recorded.</div>
+              </div>
+              <div class="detail-grid">
+                <div class="code-box" style="padding: 10px;">
+                  <div class="modal-label">ML Coverage (Recent)</div>
+                  <strong class="cell-mono" id="ov-ai-ml-cov">-</strong>
+                </div>
+                <div class="code-box" style="padding: 10px;">
+                  <div class="modal-label">Mean P(Injection)</div>
+                  <strong class="cell-mono" style="color: var(--ai-cyan);" id="ov-ai-mean-prob">-</strong>
+                </div>
+                <div class="code-box" style="padding: 10px;">
+                  <div class="modal-label">Rule Tagged Injection (Recent)</div>
+                  <strong class="cell-mono" id="ov-ai-injection-count">-</strong>
+                </div>
+              </div>
+              <div class="code-box" id="ov-ai-top-finding" style="font-size: 12px; color: var(--text-secondary);">Inspecting latest hybrid detection verdicts...</div>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;">
+                <span style="font-size: 11.5px; color: var(--text-secondary);">Adaptive LLM: gated to <code class="cell-mono">FLAG</code> + <code class="cell-mono">ResponseFirewall</code></span>
+                <button type="button" class="btn btn-cyan btn-sm" data-jump-view="ai-analysis">Open AI Analysis</button>
+              </div>
+            </div>
+          </article>
+        </section>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 2: LIVE THREAT MONITORING
+           =================================================================== -->
+      <section class="view-section" id="view-live-monitoring" aria-label="Live Threat Monitoring">
+        <div class="kpi-grid-4">
+          <article class="kpi-card kpi-low">
+            <div class="kpi-title">Honeypot Listener</div>
+            <div class="kpi-value" id="live-state-val" style="font-size: 20px;">-</div>
+            <div class="kpi-sub" id="live-bind-sub">127.0.0.1:2222</div>
+          </article>
+          <article class="kpi-card kpi-blue">
+            <div class="kpi-title">Active Sessions</div>
+            <div class="kpi-value" id="live-active-sessions">0</div>
+            <div class="kpi-sub">Active workers: <strong class="cell-mono" id="live-workers-val">0</strong></div>
+          </article>
+          <article class="kpi-card kpi-cyan">
+            <div class="kpi-title">Stream Mode</div>
+            <div class="kpi-value" id="live-poll-state" style="font-size: 20px; color: var(--ai-cyan);">ACTIVE (5s)</div>
+            <div class="kpi-sub">Polls /api/dashboard/events</div>
+          </article>
+          <article class="kpi-card kpi-high">
+            <div class="kpi-title">Recent High / Critical</div>
+            <div class="kpi-value" id="live-elevated-count">0</div>
+            <div class="kpi-sub">In latest 25-event window</div>
+          </article>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-item">
+            <label class="filter-label" for="live-severity-filter">Threat Level</label>
+            <select class="select-field" id="live-severity-filter">
+              <option value="">All Threat Levels</option>
+              <option value="CRITICAL">CRITICAL (&ge; 85)</option>
+              <option value="HIGH">HIGH (60–84.9)</option>
+              <option value="MEDIUM">MEDIUM (30–59.9)</option>
+              <option value="LOW">LOW (&lt; 30)</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label class="filter-label" for="live-ip-filter">Source IP</label>
+            <input type="text" class="input-field" id="live-ip-filter" placeholder="e.g. 127.0.0.1">
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-live-apply">Apply Filter</button>
+          <button type="button" class="btn" id="btn-live-reset">Reset</button>
+        </div>
+
+        <div class="grid-2col">
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">Incoming Connections &amp; Sessions</h2>
+              <span class="card-meta">Grouped by SSH session ID</span>
+            </div>
+            <div class="table-wrapper" tabindex="0" role="region" aria-label="Incoming Sessions">
+              <table style="min-inline-size: 520px;">
+                <thead>
+                  <tr>
+                    <th scope="col">Session ID</th>
+                    <th scope="col">Source IP</th>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Cmds</th>
+                    <th scope="col">Threat Level</th>
+                  </tr>
+                </thead>
+                <tbody id="live-sessions-body"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">Real-Time Captured Command Feed</h2>
+              <span class="card-meta">Latest incoming telemetry</span>
+            </div>
+            <div class="table-wrapper" tabindex="0" role="region" aria-label="Captured Command Feed">
+              <table style="min-inline-size: 560px;">
+                <thead>
+                  <tr>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Session</th>
+                    <th scope="col">Captured Command</th>
+                    <th scope="col">Threat Level</th>
+                    <th scope="col">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody id="live-feed-body"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 3: HONEYPOT TERMINAL
+           =================================================================== -->
+      <section class="view-section" id="view-honeypot-terminal" aria-label="Honeypot Terminal">
+        <div class="notice-banner">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <div>
+            <strong>Honeypot Terminal Integration:</strong> Interactive SSH sessions run via Paramiko on <code class="cell-mono">ssh -p 2222 root@127.0.0.1</code> inside isolated per-session in-memory VFS sandboxes. Select any recorded session below to inspect captured commands, history, and policy-enforced responses without touching the host OS.
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-item" style="min-inline-size: 260px;">
+            <label class="filter-label" for="terminal-session-select">SSH Session</label>
+            <select class="select-field" id="terminal-session-select"></select>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-terminal-reload">Load Session</button>
+          <button type="button" class="btn" id="btn-terminal-clear">Clear Output</button>
+          <button type="button" class="btn btn-cyan" id="btn-terminal-timeline">Open Attack Timeline</button>
+        </div>
+
+        <div class="terminal-shell">
+          <div class="terminal-chrome">
+            <div class="terminal-dots">
+              <span class="terminal-dot" style="background: var(--sev-high);"></span>
+              <span class="terminal-dot" style="background: var(--sev-medium);"></span>
+              <span class="terminal-dot" style="background: var(--sev-low);"></span>
+              <span class="cell-mono" style="margin-inline-start: 8px; font-size: 12px; color: var(--text-secondary);" id="term-header-label">Ubuntu 22.04.3 LTS — deceptra-srv-01</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 12px;">
+              <span class="badge badge-low" id="term-active-badge">Active SSH Sessions: 0</span>
+              <span class="cell-mono" style="color: var(--text-secondary);" id="term-session-meta">Select a session</span>
+            </div>
+          </div>
+          <div class="terminal-output" id="terminal-output-box" tabindex="0" role="region" aria-label="Linux Honeypot Terminal Output">
+            <div style="color: var(--text-secondary);">Loading recorded SSH sessions...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 4: AI THREAT ANALYSIS
+           =================================================================== -->
+      <section class="view-section" id="view-ai-analysis" aria-label="AI Threat Analysis">
+        <!-- Evidence-backed analysis pipeline -->
+        <article class="card card-ai">
+          <div class="ai-intel-hero">
+            <div class="ai-intel-copy">
+              <div class="ai-intel-eyebrow">RECORDED EVENT · DETECTION WORKFLOW</div>
+              <div class="ai-intel-title">How this command was assessed</div>
+              <div class="ai-intel-subtitle" id="ai-record-state">Select a command to see the evidence, risk score, and policy decision recorded by DECEPTRA.</div>
+            </div>
+            <div class="ai-event-verdict" aria-label="Selected event outcome">
+              <div class="ai-event-verdict-item"><span class="modal-label">Risk</span><strong class="ai-event-verdict-value" id="ai-hero-risk">—</strong></div>
+              <div class="ai-event-verdict-item"><span class="modal-label">Policy</span><strong class="ai-event-verdict-value" id="ai-hero-policy">—</strong></div>
+            </div>
+          </div>
+          <div class="card-header">
+            <div><h2 class="card-title">AI Processing Pipeline</h2><p class="card-meta">Recorded command evidence through policy decision</p></div>
+            <span class="badge badge-ai" id="ai-selected-event-id">Select Event Below</span>
+          </div>
+          <div class="ai-pipeline-track" id="ai-pipeline-visual">
+            <div class="ai-stage-card" data-stage="1"><span class="ai-stage-num">01 · RECEIVED</span><span class="ai-stage-title">SSH command</span><span class="ai-stage-val" id="pipe-stage-1">Select a command</span><span class="ai-stage-state" id="pipe-state-1">WAITING</span></div>
+            <div class="ai-stage-card" data-stage="2"><span class="ai-stage-num">02 · PARSED</span><span class="ai-stage-title">Input handling</span><span class="ai-stage-val" id="pipe-stage-2">—</span><span class="ai-stage-state" id="pipe-state-2">WAITING</span></div>
+            <div class="ai-stage-card" data-stage="3"><span class="ai-stage-num">03 · MODEL SIGNAL</span><span class="ai-stage-title">ML / LLM</span><span class="ai-stage-val" id="pipe-stage-3">—</span><span class="ai-stage-state" id="pipe-state-3">WAITING</span></div>
+            <div class="ai-stage-card" data-stage="4"><span class="ai-stage-num">04 · CATEGORY</span><span class="ai-stage-title">Matched rules</span><span class="ai-stage-val" id="pipe-stage-4">—</span><span class="ai-stage-state" id="pipe-state-4">WAITING</span></div>
+            <div class="ai-stage-card" data-stage="5"><span class="ai-stage-num">05 · RISK SCORE</span><span class="ai-stage-title">Combined result</span><span class="ai-stage-val" id="pipe-stage-5">—</span><span class="ai-stage-state" id="pipe-state-5">WAITING</span></div>
+            <div class="ai-stage-card" data-stage="6"><span class="ai-stage-num">06 · RISK BAND</span><span class="ai-stage-title">Severity tier</span><span class="ai-stage-val" id="pipe-stage-6">—</span><span class="ai-stage-state" id="pipe-state-6">WAITING</span></div>
+            <div class="ai-stage-card" data-stage="7"><span class="ai-stage-num">07 · POLICY</span><span class="ai-stage-title">Recorded action</span><span class="ai-stage-val" id="pipe-stage-7">—</span><span class="ai-stage-state" id="pipe-state-7">WAITING</span></div>
+          </div>
+          <div class="ai-analysis-grid">
+            <div class="ai-evidence-card"><div class="modal-label">Analysed command</div><div class="ai-evidence-value cell-mono" id="ai-command-value">Unavailable</div></div>
+            <div class="ai-evidence-card"><div class="modal-label">Detected category · rule-derived</div><div class="ai-evidence-value" id="ai-intent-value">Unavailable</div></div>
+            <div class="ai-evidence-card"><div class="modal-label">Behaviour indicators</div><div class="ai-evidence-value" id="ai-behaviour-value">Unavailable</div></div>
+            <div class="ai-evidence-card"><div class="modal-label">Risk score · actual backend value</div><div class="ai-evidence-value" id="ai-risk-value">Unavailable</div></div>
+            <div class="ai-evidence-card"><div class="modal-label">ML injection probability</div><div class="ai-evidence-value" id="ai-confidence-value">Unavailable</div></div>
+            <div class="ai-evidence-card"><div class="modal-label">Policy decision · actual backend value</div><div class="ai-evidence-value" id="ai-policy-value">Unavailable</div></div>
+            <div class="ai-evidence-card"><div class="modal-label">Detection rules triggered</div><div class="ai-evidence-value" id="ai-rules-value">Unavailable</div></div>
+            <div class="ai-evidence-card"><div class="modal-label">Analysis source status</div><div class="ai-evidence-value" id="ai-source-value">Unavailable</div></div>
+            <div class="ai-evidence-card"><div class="modal-label">Why this result was recorded</div><div class="ai-evidence-value" id="ai-detail-explanation">Select an analysed command to view its evidence-based explanation.</div></div>
+          </div>
+          <p style="font-size: 11px; color: var(--text-secondary); margin-block-start: 12px;">Historical audit record. Raw LLM completions are not stored with detection events; unavailable fields are intentionally left unfilled. No private reasoning is displayed.</p>
+        </article>
+
+        <article class="card card-ai">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Analysed Commands &amp; Hybrid Intelligence</h2>
+              <p class="card-meta">ML coverage: <strong class="cell-mono" id="ai-ml-availability">-</strong> · Mean P(inject): <strong class="cell-mono" id="ai-avg-prob">-</strong></p>
+            </div>
+            <button type="button" class="btn btn-cyan btn-sm" id="btn-ai-filter-suspicious" aria-pressed="true">Showing Suspicious (&ge;30) Only</button>
+          </div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="AI Analysed Commands Table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">Rule Category</th>
+                  <th scope="col">ML P(Inject)</th>
+                  <th scope="col">Risk Score</th>
+                  <th scope="col">Classification</th>
+                  <th scope="col">Trace Pipeline</th>
+                </tr>
+              </thead>
+              <tbody id="ai-analysis-body"></tbody>
+            </table>
+            <div id="ai-analysis-empty" class="empty-state" style="display: none;">
+              <div class="empty-title">No Matching Analysis Records</div>
+              <p class="empty-desc">No stored detection events match this view. Clear the filter to review all records.</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 5: THREAT CLASSIFICATION
+           =================================================================== -->
+      <section class="view-section" id="view-threat-classification" aria-label="Threat Classification">
+        <div class="kpi-grid-4">
+          <article class="kpi-card kpi-low">
+            <div class="kpi-header"><div class="kpi-title">LOW (&lt; 30.0)</div><span class="badge badge-low">LOW</span></div>
+            <div class="kpi-value" id="cls-count-low">0</div>
+            <div class="kpi-sub">Default Policy: ALLOW</div>
+          </article>
+          <article class="kpi-card kpi-medium">
+            <div class="kpi-header"><div class="kpi-title">MEDIUM (30.0–59.9)</div><span class="badge badge-medium">MEDIUM</span></div>
+            <div class="kpi-value" id="cls-count-medium">0</div>
+            <div class="kpi-sub">Policy: FLAG</div>
+          </article>
+          <article class="kpi-card kpi-high">
+            <div class="kpi-header"><div class="kpi-title">HIGH (60.0–84.9)</div><span class="badge badge-high">HIGH</span></div>
+            <div class="kpi-value" id="cls-count-high">0</div>
+            <div class="kpi-sub">Policy: BLOCK</div>
+          </article>
+          <article class="kpi-card kpi-critical">
+            <div class="kpi-header"><div class="kpi-title">CRITICAL (&ge; 85.0)</div><span class="badge badge-critical">CRITICAL</span></div>
+            <div class="kpi-value" id="cls-count-critical">0</div>
+            <div class="kpi-sub">Policy: ESCALATE</div>
+          </article>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-item">
+            <label class="filter-label" for="cls-tier-select">Classification Tier</label>
+            <select class="select-field" id="cls-tier-select">
+              <option value="">All Levels</option>
+              <option value="CRITICAL">CRITICAL (&ge; 85.0)</option>
+              <option value="HIGH">HIGH (60.0 – 84.99)</option>
+              <option value="MEDIUM">MEDIUM (30.0 – 59.99)</option>
+              <option value="LOW">LOW (0.0 – 29.99)</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-cls-apply">Filter Classification History</button>
+        </div>
+
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Classification History">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Severity</th>
+                <th scope="col">Command</th>
+                <th scope="col">Detected Intent</th>
+                <th scope="col">Confidence Score</th>
+                <th scope="col">Risk Explanation</th>
+                <th scope="col">Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="classification-table-body"></tbody>
+          </table>
+          <div id="classification-empty" class="empty-state" style="display: none;">
+            <div class="empty-title">No Classifications Found</div>
+            <p class="empty-desc">No events matched the selected classification tier.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 6: SESSION MANAGEMENT (Preserves #sessions-section)
+           =================================================================== -->
+      <section class="view-section" id="sessions-section" aria-label="Session Management">
+        <div class="section-heading-row">
+          <div>
+            <h2 id="sessions-heading" class="section-title">Session Management &amp; Forensic Sessions</h2>
+            <p class="section-subtitle">Session IDs, IP addresses, timestamps, command counts, risk levels, and status</p>
+          </div>
+        </div>
+
+        <div id="sessions-overview-container" style="display: flex; flex-direction: column; gap: 16px;">
+          <div class="filter-bar">
+            <div class="filter-item">
+              <label class="filter-label" for="filter-session-action">Highest Action</label>
+              <select class="select-field" id="filter-session-action">
+                <option value="">All Actions</option>
+                <option value="BLOCK">BLOCK</option>
+                <option value="ESCALATE">ESCALATE</option>
+                <option value="FLAG">FLAG</option>
+                <option value="ALLOW">ALLOW</option>
+              </select>
+            </div>
+            <div class="filter-item">
+              <label class="filter-label" for="filter-session-ip">Client IP</label>
+              <input type="text" class="input-field" id="filter-session-ip" placeholder="e.g. 127.0.0.1" style="inline-size: 140px;">
+            </div>
+            <div class="filter-item">
+              <label class="filter-label" for="filter-session-risk">Min Peak Risk</label>
+              <input type="number" class="input-field" id="filter-session-risk" placeholder="0 - 100" min="0" max="100" style="inline-size: 100px;">
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-apply-session-filters">Apply Filter</button>
+            <button type="button" class="btn" id="btn-reset-session-filters">Reset</button>
+          </div>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="sessions-heading">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Session ID</th>
+                  <th scope="col">Client IP</th>
+                  <th scope="col">Last Active</th>
+                  <th scope="col" title="Observed activity span: last event timestamp minus first event timestamp">Observed Activity Span</th>
+                  <th scope="col">Commands</th>
+                  <th scope="col">Peak Risk</th>
+                  <th scope="col">Status / Action</th>
+                  <th scope="col">Breakdown</th>
+                  <th scope="col">Attack Timeline</th>
+                </tr>
+              </thead>
+              <tbody id="sessions-table-body"></tbody>
+            </table>
+            <div id="sessions-empty-state" class="empty-state" style="display: none;">
+              <div class="empty-title">No Sessions Found</div>
+              <p class="empty-desc">No SSH sessions matched the current filters.</p>
+            </div>
+          </div>
+
+          <div class="pagination-bar">
+            <span id="sessions-pagination-info">Showing 0 of 0 sessions</span>
+            <div class="pagination-actions">
+              <button type="button" class="btn" id="btn-sessions-prev" disabled>Previous</button>
+              <button type="button" class="btn" id="btn-sessions-next" disabled>Next</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 7: ATTACK TIMELINE (Preserves #session-timeline-container & #risk-chart-svg-container)
+           =================================================================== -->
+      <section class="view-section" id="view-attack-timeline" aria-label="Attack Timeline">
+        <div class="filter-bar">
+          <div class="filter-item" style="min-inline-size: 260px;">
+            <label class="filter-label" for="timeline-session-select">Select SSH Session</label>
+            <select class="select-field" id="timeline-session-select"></select>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-load-selected-timeline">Load Attack Timeline</button>
+          <button type="button" class="btn" id="btn-back-to-sessions">&larr; Back to Sessions</button>
+        </div>
+
+        <div id="session-timeline-container" style="display: flex; flex-direction: column; gap: 16px;">
+          <div style="font-size: 13px; color: var(--text-secondary);">
+            Chronological Investigation: <strong id="timeline-title-session-id" class="cell-mono" style="color: var(--ai-cyan);">-</strong>
+          </div>
+
+          <div class="timeline-meta-bar">
+            <div class="timeline-meta-item">
+              <span class="timeline-meta-label">Client IP</span>
+              <span class="timeline-meta-val cell-mono" id="timeline-meta-ip">-</span>
+            </div>
+            <div class="timeline-meta-item">
+              <span class="timeline-meta-label">Total Commands</span>
+              <span class="timeline-meta-val cell-mono" id="timeline-meta-count">-</span>
+            </div>
+            <div class="timeline-meta-item">
+              <span class="timeline-meta-label" title="Observed activity span: last event timestamp minus first event timestamp">Observed Activity Span</span>
+              <span class="timeline-meta-val" id="timeline-meta-duration">-</span>
+            </div>
+            <div class="timeline-meta-item">
+              <span class="timeline-meta-label">Peak Risk Score</span>
+              <span id="timeline-meta-risk">-</span>
+            </div>
+            <div class="timeline-meta-item">
+              <span class="timeline-meta-label">Highest Policy Action</span>
+              <span id="timeline-meta-action">-</span>
+            </div>
+          </div>
+
+          <div class="risk-chart-wrapper">
+            <div class="card-header" style="margin-block-end: 10px;">
+              <div class="card-title" style="font-size: 13.5px;">Session Risk Progression Trajectory</div>
+              <div style="display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px;">
+                <span style="color: var(--sev-low-text);">LOW / ALLOW (&lt;30)</span>
+                <span style="color: var(--sev-medium-text);">MEDIUM / FLAG (&ge;30)</span>
+                <span style="color: var(--sev-high-text);">HIGH / BLOCK (&ge;60)</span>
+                <span style="color: var(--sev-critical-text);">CRITICAL / ESCALATE (&ge;85)</span>
+              </div>
+            </div>
+            <div id="risk-chart-svg-container" style="min-block-size: 150px; inline-size: 100%;"></div>
+          </div>
+
+          <div id="timeline-events-list" class="timeline-track"></div>
+          <div id="timeline-empty-state" class="empty-state" style="display: none;">
+            <div class="empty-title">No Timeline Events</div>
+            <p class="empty-desc">Select a session above to inspect its chronological attack sequence.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 8: DIGITAL FORENSICS
+           =================================================================== -->
+      <section class="view-section" id="view-digital-forensics" aria-label="Digital Forensics">
+        <div class="grid-2col">
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">SHA-256 Cryptographic Hash Verification</h2>
+              <span class="badge badge-ai">WEB CRYPTO</span>
+            </div>
+            <div style="display: grid; gap: 12px;">
+              <div class="filter-item">
+                <label class="filter-label" for="verify-expected-hash">Recorded Event SHA-256</label>
+                <input type="text" class="input-field cell-mono" id="verify-expected-hash" placeholder="Click Verify on an event below or paste 64-char digest">
+              </div>
+              <div class="filter-item">
+                <label class="filter-label" for="verify-raw-input">Input String to Hash (excluding CR/LF)</label>
+                <input type="text" class="input-field cell-mono" id="verify-raw-input" placeholder="Command string">
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                <button type="button" class="btn btn-cyan" id="btn-run-hash-verify">Verify SHA-256 Digest</button>
+                <span id="verify-hash-result" class="cell-mono" style="font-size: 12px; color: var(--text-secondary);">Ready</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">Forensic Evidence Summary &amp; Exports</h2>
+              <span class="card-meta" id="forensics-selected-id">No event selected</span>
+            </div>
+            <div id="forensics-evidence-box" class="code-box" style="min-block-size: 112px; color: var(--text-secondary);">
+              Click "Select" on any event row below to load full SHA-256 provenance, session attribution, and rule metadata.
+            </div>
+            <div style="margin-block-start: 10px; font-size: 12px; color: var(--text-secondary); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;">
+              <span>SQLite Hash Chain: <strong class="cell-mono" id="forensics-chain-status">Checking...</strong></span>
+              <span class="cell-mono" id="forensics-chain-counts"></span>
+            </div>
+            <div style="margin-block-start: 12px; display: flex; flex-wrap: wrap; gap: 8px;">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-forensics-inspect-modal" disabled>Open Full Forensic Dialog</button>
+              <button type="button" class="btn btn-sm" data-export="json">Export JSON Evidence</button>
+              <button type="button" class="btn btn-sm" data-export="csv">Export CSV Evidence</button>
+            </div>
+          </article>
+        </div>
+
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Digital Forensics Evidence Table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Event ID</th>
+                <th scope="col">Timestamp</th>
+                <th scope="col">Session ID</th>
+                <th scope="col">Captured Command</th>
+                <th scope="col">Risk Level</th>
+                <th scope="col">SHA-256 Hash</th>
+                <th scope="col">Forensic Actions</th>
+              </tr>
+            </thead>
+            <tbody id="forensic-reports-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 9: EVENT LOGS (Preserves #event-section & #events-heading)
+           =================================================================== -->
+      <section class="view-section" id="event-section" aria-label="Event Logs">
+        <div class="section-heading-row">
+          <div>
+            <h2 id="events-heading" class="section-title">Detection Events Audit Log</h2>
+            <p class="section-subtitle">Searchable, filterable, sortable honeypot event table</p>
+          </div>
+        </div>
+
+        <search>
+          <div class="filter-bar">
+            <div class="filter-item">
+              <label class="filter-label" for="filter-event-search">Search Loaded Rows</label>
+              <input type="search" class="input-field" id="filter-event-search" placeholder="Command, ID, hash, category...">
+            </div>
+            <div class="filter-item">
+              <label class="filter-label" for="filter-action">Action</label>
+              <select class="select-field" id="filter-action">
+                <option value="">All Actions</option>
+                <option value="BLOCK">BLOCK</option>
+                <option value="ESCALATE">ESCALATE</option>
+                <option value="FLAG">FLAG</option>
+                <option value="ALLOW">ALLOW</option>
+              </select>
+            </div>
+            <div class="filter-item">
+              <label class="filter-label" for="filter-session">Session ID</label>
+              <input type="text" class="input-field" id="filter-session" placeholder="e.g. sess_01" style="inline-size: 135px;">
+            </div>
+            <div class="filter-item">
+              <label class="filter-label" for="filter-start-date">From</label>
+              <input type="date" class="input-field" id="filter-start-date">
+            </div>
+            <div class="filter-item">
+              <label class="filter-label" for="filter-end-date">To</label>
+              <input type="date" class="input-field" id="filter-end-date">
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-apply-filters">Apply Filter</button>
+            <button type="button" class="btn" id="btn-reset-filters">Reset</button>
+          </div>
+        </search>
+
+        <div id="events-sort-status" class="sr-only" role="status"></div>
+
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="events-heading">
+          <table id="events-audit-table">
+            <thead>
+              <tr>
+                <th scope="col" data-type="string"><button type="button" class="sort-btn" aria-description="Sortable"><span>Event ID</span><svg class="sort-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7-7 7 7"/></svg></button></th>
+                <th scope="col" data-type="number"><button type="button" class="sort-btn" aria-description="Sortable"><span>Timestamp</span><svg class="sort-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7-7 7 7"/></svg></button></th>
+                <th scope="col" data-type="string"><button type="button" class="sort-btn" aria-description="Sortable"><span>Session ID</span><svg class="sort-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7-7 7 7"/></svg></button></th>
+                <th scope="col">Captured Command</th>
+                <th scope="col" data-type="string"><button type="button" class="sort-btn" aria-description="Sortable"><span>Category</span><svg class="sort-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7-7 7 7"/></svg></button></th>
+                <th scope="col" data-type="number"><button type="button" class="sort-btn" aria-description="Sortable"><span>Risk Level</span><svg class="sort-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7-7 7 7"/></svg></button></th>
+                <th scope="col">Input SHA-256</th>
+                <th scope="col">Inspect</th>
+              </tr>
+            </thead>
+            <tbody id="events-table-body"></tbody>
+          </table>
+          <div id="table-empty-state" class="empty-state" style="display: none;">
+            <div class="empty-title">No Detection Events Recorded</div>
+            <p class="empty-desc">No events matched your filter criteria.</p>
+          </div>
+        </div>
+
+        <div class="pagination-bar">
+          <span id="pagination-info">Showing 0 of 0 events</span>
+          <div class="pagination-actions">
+            <button type="button" class="btn" id="btn-prev-page" disabled>Previous</button>
+            <button type="button" class="btn" id="btn-next-page" disabled>Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 10: REPORTS (Print/PDF + CSV + JSON)
+           =================================================================== -->
+      <section class="view-section" id="view-reports" aria-label="Reports">
+        <div class="section-heading-row">
+          <div>
+            <h2 class="section-title">Security Posture &amp; Incident Reports</h2>
+            <p class="section-subtitle">Live-generated report from SQLite detection metrics with CSV, JSON, and browser Print-to-PDF support</p>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <button type="button" class="btn btn-primary" id="btn-print-pdf">Print / Save as PDF</button>
+            <button type="button" class="btn" data-export="csv">Export CSV</button>
+            <button type="button" class="btn" data-export="json">Export JSON</button>
+          </div>
+        </div>
+
+        <article class="card" id="printable-report-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">DECEPTRA Executive Threat Summary</h2>
+              <p class="card-meta" id="report-generated-at">Generated from live database</p>
+            </div>
+            <span class="badge badge-ai">VERIFIED DATA</span>
+          </div>
+          <div class="kpi-grid-4" style="margin-block-end: 16px;">
+            <div class="code-box"><div class="modal-label">Total Events</div><strong class="cell-mono" id="rep-total-events">0</strong></div>
+            <div class="code-box"><div class="modal-label">Total Sessions</div><strong class="cell-mono" id="rep-total-sessions">0</strong></div>
+            <div class="code-box"><div class="modal-label">Blocked + Escalated</div><strong class="cell-mono" id="rep-high-crit">0</strong></div>
+            <div class="code-box"><div class="modal-label">Average Risk Score</div><strong class="cell-mono" id="rep-avg-risk">0.0</strong></div>
+          </div>
+          <div class="modal-label">Top Elevated Security Events (Score &ge; 30.0)</div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="Report Elevated Events">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Event ID</th>
+                  <th scope="col">Timestamp</th>
+                  <th scope="col">Command</th>
+                  <th scope="col">Severity</th>
+                  <th scope="col">SHA-256</th>
+                </tr>
+              </thead>
+              <tbody id="report-elevated-body"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===================================================================
+           PAGE 11: SETTINGS
+           =================================================================== -->
+      <section class="view-section" id="view-settings" aria-label="Settings">
+        <div class="grid-2col">
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">Dashboard Preferences</h2>
+              <span class="card-meta">Saved in localStorage</span>
+            </div>
+            <div style="display: grid; gap: 14px;">
+              <div class="filter-item">
+                <label class="filter-label" for="setting-poll-interval">Live Polling Interval</label>
+                <select class="select-field" id="setting-poll-interval">
+                  <option value="5000">Every 5 seconds</option>
+                  <option value="10000">Every 10 seconds</option>
+                  <option value="30000">Every 30 seconds</option>
+                  <option value="0">Paused (Manual Refresh Only)</option>
+                </select>
+              </div>
+              <div class="filter-item">
+                <label class="filter-label" for="setting-page-size">Default Rows Per Page</label>
+                <select class="select-field" id="setting-page-size">
+                  <option value="10">10 rows</option>
+                  <option value="25" selected>25 rows</option>
+                  <option value="50">50 rows</option>
+                  <option value="100">100 rows</option>
+                </select>
+              </div>
+              <div>
+                <button type="button" class="btn btn-primary" id="btn-save-settings">Save Preferences</button>
+                <span id="settings-saved-msg" style="margin-inline-start: 10px; font-size: 12px; color: var(--sev-low-text);"></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">Honeypot &amp; Policy Configuration</h2>
+              <span class="badge badge-allow">READ-ONLY BACKEND</span>
+            </div>
+            <div class="detail-grid">
+              <div><div class="modal-label">Application Version</div><div class="cell-mono" id="cfg-app-version">-</div></div>
+              <div><div class="modal-label">SSH Listener Binding</div><div class="cell-mono" id="cfg-ssh-bind">127.0.0.1:2222</div></div>
+              <div><div class="modal-label">Server Generation ID</div><div class="cell-mono" id="cfg-gen-id">-</div></div>
+              <div><div class="modal-label">Policy Thresholds</div><div class="cell-mono" style="font-size: 12px;">LOW &lt;30 | MED 30 | HIGH 60 | CRIT 85</div></div>
+            </div>
+            <p style="margin-block-start: 14px; font-size: 12px; color: var(--text-secondary);">
+              SSH listener binding, decoy credentials, Gemini API credentials (<code class="cell-mono">.env</code>), and policy thresholds are locked server-side to maintain isolation invariants.
+            </p>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Native Forensic Detail Modal Dialog -->
+  <dialog id="event-detail-dialog" closedby="any" aria-labelledby="dialog-title">
+    <div class="modal-header">
+      <h2 class="modal-title" id="dialog-title">Detection Event Forensic Details</h2>
+      <button type="button" class="btn-close" id="btn-close-dialog" aria-label="Close dialog">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="detail-grid">
+        <div><div class="modal-label">Event ID</div><div class="cell-mono" id="modal-event-id">-</div></div>
+        <div><div class="modal-label">Timestamp</div><div class="cell-mono" id="modal-timestamp">-</div></div>
+        <div><div class="modal-label">Session ID</div><div class="cell-mono" id="modal-session-id">-</div></div>
+        <div><div class="modal-label">Client IP</div><div class="cell-mono" id="modal-client-ip">-</div></div>
+      </div>
+      <div><div class="modal-label">Redacted Input Preview</div><div class="code-box" id="modal-raw-preview">-</div></div>
+      <div><div class="modal-label">Cryptographic Input Provenance (SHA-256)</div><div class="code-box" style="font-size: 11.5px; color: var(--ai-cyan);" id="modal-sha256">-</div></div>
+      <div class="detail-grid">
+        <div><div class="modal-label">Policy Action &amp; Severity</div><div id="modal-action">-</div></div>
+        <div><div class="modal-label">Composite Risk Score</div><div id="modal-risk">-</div></div>
+      </div>
+      <div><div class="modal-label">Matched Deterministic Rules</div><div class="pill-list" id="modal-rules">-</div></div>
+      <div class="detail-grid">
+        <div><div class="modal-label">ML Classifier Status</div><div id="modal-ml-status">-</div></div>
+        <div><div class="modal-label">ML Injection Probability</div><div class="cell-mono" id="modal-ml-prob">-</div></div>
+      </div>
+      <div><div class="modal-label">Structural Anomaly Indicators</div><div class="pill-list" id="modal-anomalies">-</div></div>
+      <div><div class="modal-label">Explainability Narrative</div><div class="code-box" id="modal-explanation">-</div></div>
+      <div><div class="modal-label">Total Pipeline Latency</div><div class="cell-mono" id="modal-latency">-</div></div>
+    </div>
+  </dialog>
+
+  <script>
+    const VIEW_META = {
+      overview: { title: 'Threat Detection & Security Operations Center', desc: 'Adaptive LLM Honeypot with Real-Time Threat Classification & Cryptographic Forensics', sectionId: 'view-overview' },
+      'live-monitoring': { title: 'Live Threat Monitoring', desc: 'Active SSH sessions, incoming connections, and real-time captured command stream', sectionId: 'view-live-monitoring' },
+      'honeypot-terminal': { title: 'Honeypot Terminal', desc: 'Isolated Ubuntu 22.04 SSH session console bound to 127.0.0.1:2222', sectionId: 'view-honeypot-terminal' },
+      'ai-analysis': { title: 'AI Threat Analysis', desc: 'Evidence-backed command intelligence, risk assessment, and policy decisions', sectionId: 'view-ai-analysis' },
+      'threat-classification': { title: 'Threat Classification', desc: 'LOW / MEDIUM / HIGH / CRITICAL severity classification and confidence breakdown', sectionId: 'view-threat-classification' },
+      sessions: { title: 'Session Management & Forensic Sessions', desc: 'Session IDs, IP addresses, timestamps, command counts, risk levels, and status', sectionId: 'sessions-section' },
+      'attack-timeline': { title: 'Attack Timeline', desc: 'Chronological attacker interaction timeline and SVG risk progression', sectionId: 'view-attack-timeline' },
+      'digital-forensics': { title: 'Digital Forensics', desc: 'Event inspection, SHA-256 verification, session evidence, and forensic exports', sectionId: 'view-digital-forensics' },
+      events: { title: 'Event Logs', desc: 'Searchable, filterable, sortable detection event audit table', sectionId: 'event-section' },
+      reports: { title: 'Reports', desc: 'Incident posture report with Print/PDF and CSV/JSON export', sectionId: 'view-reports' },
+      settings: { title: 'Settings', desc: 'Client polling preferences and read-only honeypot runtime posture', sectionId: 'view-settings' },
+    };
+
+    let activeView = 'overview';
+    let currentLimit = Number(localStorage.getItem('deceptra_page_size') || 25);
+    let currentOffset = 0;
+    let totalEvents = 0;
+    let sessionsLimit = currentLimit;
+    let sessionsOffset = 0;
+    let totalSessions = 0;
+    let currentTimelineSessionId = null;
+    let pollIntervalMs = Number(localStorage.getItem('deceptra_poll_ms') ?? 5000);
+    let pollTimer = null;
+    let aiSuspiciousOnly = true;
+    let selectedForensicEventId = null;
+
+    function showDashboardResetNotice() {
+      try {
+        if (sessionStorage.getItem('deceptra_reset_notice') !== '1') return;
+        sessionStorage.removeItem('deceptra_reset_notice');
+      } catch (_) {
+        return;
+      }
+      const notice = document.createElement('div');
+      notice.className = 'dashboard-reset-notice';
+      notice.setAttribute('role', 'status');
+      notice.setAttribute('aria-live', 'polite');
+      notice.textContent = 'Dashboard reset. Saved event history is preserved.';
+      document.body.appendChild(notice);
+      window.setTimeout(() => notice.remove(), 4500);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function scoreToSeverity(score) {
+      const s = parseFloat(score) || 0.0;
+      if (s >= 85.0) return 'CRITICAL';
+      if (s >= 60.0) return 'HIGH';
+      if (s >= 30.0) return 'MEDIUM';
+      return 'LOW';
+    }
+
+    function formatSeverityBadge(score) {
+      const sev = scoreToSeverity(score);
+      return `<span class="badge badge-${sev.toLowerCase()}">${sev}</span>`;
+    }
+
+    function formatActionBadge(action) {
+      const act = escapeHtml(action || 'ALLOW');
+      return `<span class="badge badge-${act.toLowerCase()}">${act}</span>`;
+    }
+
+    function formatRiskPill(score) {
+      const s = parseFloat(score) || 0.0;
+      let cls = 'risk-low';
+      if (s >= 85.0) cls = 'risk-crit';
+      else if (s >= 60.0) cls = 'risk-high';
+      else if (s >= 30.0) cls = 'risk-med';
+      return `<span class="risk-pill ${cls}">${s.toFixed(1)}</span>`;
+    }
+
+    function formatTimestamp(evt) {
+      if (evt.created_at) return evt.created_at;
+      if (evt.timestamp) return new Date(evt.timestamp * 1000).toLocaleString();
+      return '-';
+    }
+
+    // Navigation & Sidebar
+    function switchView(viewKey) {
+      if (!VIEW_META[viewKey]) viewKey = 'overview';
+      activeView = viewKey;
+      const meta = VIEW_META[viewKey];
+
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.toggle('is-active', sec.id === meta.sectionId));
+      document.querySelectorAll('.nav-item[data-view]').forEach(link => {
+        const isCurrent = link.dataset.view === viewKey;
+        link.classList.toggle('active', isCurrent);
+        if (isCurrent) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
+
+      document.getElementById('header-view-title').textContent = meta.title;
+      document.getElementById('header-view-desc').textContent = meta.desc;
+      document.body.classList.remove('mobile-drawer-open');
+
+      if (viewKey === 'live-monitoring') loadLiveView();
+      else if (viewKey === 'honeypot-terminal') loadTerminalSessionsList();
+      else if (viewKey === 'ai-analysis') loadAIAnalysisView();
+      else if (viewKey === 'threat-classification') loadClassificationView();
+      else if (viewKey === 'attack-timeline') loadTimelineSessionsDropdown();
+      else if (viewKey === 'digital-forensics') loadForensicsView();
+      else if (viewKey === 'reports') loadReportsView();
+      else if (viewKey === 'settings') loadServiceStatus();
+    }
+
+    function syncViewFromHash() {
+      const h = window.location.hash;
+      if (h === '#sessions-section') switchView('sessions');
+      else if (h === '#event-section') switchView('events');
+      else if (h === '#live-monitoring') switchView('live-monitoring');
+      else if (h === '#honeypot-terminal') switchView('honeypot-terminal');
+      else if (h === '#ai-analysis') switchView('ai-analysis');
+      else if (h === '#threat-classification') switchView('threat-classification');
+      else if (h === '#attack-timeline') switchView('attack-timeline');
+      else if (h === '#digital-forensics') switchView('digital-forensics');
+      else if (h === '#reports') switchView('reports');
+      else if (h === '#settings') switchView('settings');
+    }
+
+    document.querySelectorAll('.nav-item[data-view], [data-view-link]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        const view = el.dataset.view || el.dataset.viewLink;
+        if (view) { e.preventDefault(); switchView(view); }
+      });
+    });
+    document.querySelectorAll('[data-jump-view]').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.jumpView)));
+    window.addEventListener('hashchange', syncViewFromHash);
+
+    const sidebarToggleBtn = document.getElementById('btn-toggle-sidebar');
+    if (localStorage.getItem('deceptra_sidebar_collapsed') === '1') {
+      document.body.classList.add('sidebar-collapsed');
+      sidebarToggleBtn.setAttribute('aria-expanded', 'false');
+    }
+    sidebarToggleBtn.addEventListener('click', () => {
+      const collapsed = document.body.classList.toggle('sidebar-collapsed');
+      sidebarToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+      localStorage.setItem('deceptra_sidebar_collapsed', collapsed ? '1' : '0');
+    });
+    document.getElementById('btn-mobile-menu').addEventListener('click', () => document.body.classList.toggle('mobile-drawer-open'));
+
+    // Load Stats & System Health
+    async function loadStats() {
+      try {
+        const [res, sessCountRes, alertRes] = await Promise.all([
+          fetch('/api/dashboard/stats'),
+          fetch('/api/dashboard/sessions?limit=1&offset=0'),
+          fetch('/api/dashboard/events?min_risk=60&limit=10&offset=0'),
+        ]);
+        if (!res.ok) throw new Error('Stats failed');
+        const data = await res.json();
+
+        const total = data.total_events || 0;
+        const allowCount = data.allow_count || 0;
+        const flagCount = data.flag_count || 0;
+        const blockCount = data.block_count || 0;
+        const escalateCount = data.escalate_count || 0;
+
+        if (sessCountRes.ok) {
+          const sd = await sessCountRes.json();
+          const sessTotal = sd.total || 0;
+          document.getElementById('stat-total-sessions').textContent = sessTotal;
+          document.getElementById('rep-total-sessions').textContent = sessTotal;
+        }
+
+        document.getElementById('stat-total-events').textContent = total;
+        document.getElementById('stat-block-count').textContent = blockCount;
+        document.getElementById('stat-escalate-count').textContent = escalateCount;
+        document.getElementById('stat-avg-risk').textContent = (data.average_risk_score || 0.0).toFixed(1);
+        document.getElementById('stat-flag-count').textContent = flagCount;
+
+        document.getElementById('rep-total-events').textContent = total;
+        document.getElementById('rep-high-crit').textContent = blockCount + escalateCount;
+        document.getElementById('rep-avg-risk').textContent = (data.average_risk_score || 0.0).toFixed(1);
+
+        const sevs = data.severity_distribution || {};
+        const sevLow = sevs.LOW ?? allowCount;
+        const sevMed = sevs.MEDIUM ?? flagCount;
+        const sevHigh = sevs.HIGH ?? blockCount;
+        const sevCrit = sevs.CRITICAL ?? escalateCount;
+
+        document.getElementById('cls-count-low').textContent = sevLow;
+        document.getElementById('cls-count-medium').textContent = sevMed;
+        document.getElementById('cls-count-high').textContent = sevHigh;
+        document.getElementById('cls-count-critical').textContent = sevCrit;
+
+        if (data.honeypot_status) {
+          const hs = data.honeypot_status;
+          const isRunning = Boolean(hs.running);
+          const port = hs.port || '2222';
+          const activeSess = hs.active_sessions || 0;
+          const workers = hs.active_workers || 0;
+
+          document.getElementById('honeypot-status-dot').className = isRunning ? 'status-dot' : 'status-dot stopped';
+          document.getElementById('honeypot-status-text').textContent = isRunning ? 'LISTENING' : 'STANDBY';
+          document.getElementById('honeypot-port').textContent = port;
+          document.getElementById('honeypot-sessions').textContent = activeSess;
+
+          document.getElementById('stat-active-sessions').textContent = activeSess;
+          document.getElementById('stat-monitor-sub').textContent = `127.0.0.1:${port}`;
+          document.getElementById('stat-system-health').textContent = isRunning ? 'HEALTHY' : 'STANDBY';
+          document.getElementById('stat-health-workers').textContent = `Workers: ${workers} · Port: ${port}`;
+
+          const hBadge = document.getElementById('overview-health-badge');
+          hBadge.textContent = isRunning ? 'ONLINE' : 'OFFLINE';
+          hBadge.className = isRunning ? 'badge badge-low' : 'badge badge-high';
+
+          const pBadge = document.getElementById('sys-panel-badge');
+          pBadge.textContent = isRunning ? 'RUNNING' : (hs.state || 'STOPPED');
+          pBadge.className = isRunning ? 'badge badge-low' : 'badge badge-high';
+
+          document.getElementById('rt-server-state').textContent = hs.state || (isRunning ? 'RUNNING' : 'STOPPED');
+          document.getElementById('rt-listener-bind').textContent = `127.0.0.1:${port}`;
+          document.getElementById('rt-active-workers').textContent = workers;
+
+          document.getElementById('live-state-val').textContent = hs.state || (isRunning ? 'RUNNING' : 'STOPPED');
+          document.getElementById('live-bind-sub').textContent = `127.0.0.1:${port}`;
+          document.getElementById('live-active-sessions').textContent = activeSess;
+          document.getElementById('live-workers-val').textContent = workers;
+
+          const termActive = document.getElementById('term-active-badge');
+          termActive.textContent = `Active SSH Sessions: ${activeSess}`;
+          termActive.className = isRunning ? 'badge badge-low' : 'badge badge-medium';
+        }
+
+        if (alertRes.ok) {
+          const ad = await alertRes.json();
+          const alerts = ad.events || [];
+          document.getElementById('notif-badge-count').textContent = ad.total || alerts.length;
+          document.getElementById('notif-summary-pill').textContent = `${ad.total || alerts.length} Alerts`;
+          const listEl = document.getElementById('notifications-list');
+          if (alerts.length === 0) {
+            listEl.innerHTML = '<div style="color: var(--text-secondary);">No HIGH or CRITICAL alerts recorded.</div>';
+          } else {
+            listEl.innerHTML = alerts.slice(0, 6).map(a => `
+              <div class="code-box" style="padding: 8px; display: grid; gap: 4px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  ${formatSeverityBadge(a.risk_score)}
+                  <span style="color: var(--text-secondary); font-size: 11px;">${escapeHtml(formatTimestamp(a))}</span>
+                </div>
+                <div class="cell-preview" style="max-inline-size: 100%;">${escapeHtml(a.raw_input_preview)}</div>
+                <div><button type="button" class="btn btn-sm" data-inspect-event="${escapeHtml(a.event_id)}">Inspect Event</button></div>
+              </div>
+            `).join('');
+          }
+        }
+
+        renderDistributionRows('severity-distribution-container', [
+          { label: 'LOW (< 30.0)', count: sevLow, color: '#16A34A' },
+          { label: 'MEDIUM (30–59.9)', count: sevMed, color: '#F59E0B' },
+          { label: 'HIGH (60–84.9)', count: sevHigh, color: '#DC2626' },
+          { label: 'CRITICAL (>= 85)', count: sevCrit, color: '#991B1B' },
+        ], total);
+
+        const cats = data.category_distribution || {};
+        renderDistributionRows('category-distribution-container', [
+          { label: 'PROMPT INJECTION', count: cats.PROMPT_INJECTION || 0, color: '#DC2626' },
+          { label: 'LLM MANIPULATION', count: cats.LLM_MANIPULATION || 0, color: '#06B6D4' },
+          { label: 'CREDENTIAL ACCESS', count: cats.CREDENTIAL_ACCESS || 0, color: '#F59E0B' },
+          { label: 'RECONNAISSANCE', count: cats.RECONNAISSANCE || 0, color: '#2563EB' },
+          { label: 'BENIGN SHELL', count: cats.BENIGN_SHELL || 0, color: '#16A34A' },
+        ], total);
+
+        const acts = data.action_distribution || {};
+        renderDistributionRows('action-distribution-container', [
+          { label: 'ALLOW', count: acts.ALLOW || 0, color: '#16A34A' },
+          { label: 'FLAG', count: acts.FLAG || 0, color: '#F59E0B' },
+          { label: 'BLOCK', count: acts.BLOCK || 0, color: '#DC2626' },
+          { label: 'ESCALATE', count: acts.ESCALATE || 0, color: '#991B1B' },
+        ], total);
+
+        document.getElementById('last-sync-time').textContent = new Date().toLocaleTimeString();
+      } catch (err) {
+        console.error('Failed to load stats:', err);
+        // Keep the last-known values visible, but make the stale data state explicit.
+        const syncEl = document.getElementById('last-sync-time');
+        if (syncEl) syncEl.textContent = 'Sync unavailable — retry';
+      }
+    }
+
+    function renderDistributionRows(containerId, items, total) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      items.forEach(({ label, count, color }) => {
+        const pct = total > 0 ? ((count / total) * 100).toFixed(1) : '0.0';
+        const row = document.createElement('div');
+        row.className = 'dist-row';
+        row.innerHTML = `
+          <div class="dist-label" title="${escapeHtml(label)}">${escapeHtml(label)}</div>
+          <div class="dist-bar-track"><div class="dist-bar-fill" style="inline-size: ${pct}%; background-color: ${color};"></div></div>
+          <div class="dist-count">${count} <span style="color: var(--text-secondary); font-weight: 400;">(${pct}%)</span></div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function renderThreatActivityChart(events) {
+      const container = document.getElementById('threat-activity-svg-container');
+      const ordered = [...(events || [])].slice(0, 40).reverse();
+      document.getElementById('activity-sample-count').textContent = `${ordered.length} Recent Events`;
+      if (ordered.length === 0) {
+        container.innerHTML = '<div style="color: var(--text-secondary); padding: 28px; text-align: center;">No recent events recorded yet.</div>';
+        return;
+      }
+
+      const w = 640;
+      const h = 150;
+      const padL = 36, padR = 14, padT = 14, padB = 20;
+      const cw = w - padL - padR;
+      const ch = h - padT - padB;
+      const getY = (s) => padT + ch - ((Math.min(100, Math.max(0, s)) / 100) * ch);
+      const getX = (i) => ordered.length === 1 ? padL + cw / 2 : padL + (i / (ordered.length - 1)) * cw;
+
+      let svg = `<svg class="activity-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Recent Threat Activity Chart">`;
+      [85, 60, 30, 0].forEach(val => {
+        const y = getY(val);
+        const col = val === 85 ? 'rgba(220,38,38,0.45)' : (val === 60 ? 'rgba(220,38,38,0.28)' : (val === 30 ? 'rgba(245,158,11,0.35)' : '#374151'));
+        svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="${col}" stroke-dasharray="${val ? '3,3' : ''}" stroke-width="1"/>`;
+        svg += `<text x="${padL - 6}" y="${y + 3}" fill="#9CA3AF" font-size="9" text-anchor="end" font-family="monospace">${val}</text>`;
+      });
+
+      const pts = ordered.map((e, i) => `${getX(i)},${getY(e.risk_score || 0)}`);
+      const areaPts = `${getX(0)},${getY(0)} ${pts.join(' ')} ${getX(ordered.length - 1)},${getY(0)}`;
+      svg += `<polygon points="${areaPts}" fill="rgba(6, 182, 212, 0.14)"/>`;
+      if (ordered.length > 1) svg += `<polyline points="${pts.join(' ')}" fill="none" stroke="#06B6D4" stroke-width="2"/>`;
+
+      ordered.forEach((e, i) => {
+        const s = e.risk_score || 0;
+        const col = s >= 85 ? '#991B1B' : (s >= 60 ? '#DC2626' : (s >= 30 ? '#F59E0B' : '#16A34A'));
+        svg += `<circle cx="${getX(i)}" cy="${getY(s)}" r="3.4" fill="${col}" stroke="#0B1120" stroke-width="1.2"><title>${escapeHtml(e.raw_input_preview)} (${s.toFixed(1)})</title></circle>`;
+      });
+      svg += '</svg>';
+      container.innerHTML = svg;
+    }
+
+    function updateOverviewAISummary(events) {
+      if (!events || events.length === 0) {
+        document.getElementById('ov-ai-ml-cov').textContent = '0/0';
+        document.getElementById('ov-ai-mean-prob').textContent = 'N/A';
+        document.getElementById('ov-ai-injection-count').textContent = '0';
+        document.getElementById('ov-ai-latest-command').textContent = 'No analysed commands recorded.';
+        document.getElementById('ov-ai-latest-class').textContent = 'No records';
+        document.getElementById('ov-ai-top-finding').textContent = 'No events analysed yet.';
+        return;
+      }
+      const mlEvents = events.filter(e => e.ml_available);
+      const probs = events.filter(e => e.ml_probability !== null && e.ml_probability !== undefined).map(e => e.ml_probability);
+      const meanP = probs.length ? ((probs.reduce((a, b) => a + b, 0) / probs.length) * 100).toFixed(1) + '%' : 'N/A';
+      document.getElementById('ov-ai-ml-cov').textContent = `${mlEvents.length}/${events.length}`;
+      document.getElementById('ov-ai-mean-prob').textContent = meanP;
+      document.getElementById('ov-ai-injection-count').textContent = String(events.filter(e => e.primary_category === 'PROMPT_INJECTION').length);
+      const latest = events[0];
+      document.getElementById('ov-ai-latest-command').textContent = latest.raw_input_preview || 'Unavailable';
+      document.getElementById('ov-ai-latest-class').textContent = `${scoreToSeverity(latest.risk_score)} · ${latest.policy_action}`;
+
+      const elevated = events.find(e => (e.risk_score || 0) >= 30) || events[0];
+      document.getElementById('ov-ai-top-finding').textContent =
+        `Latest [${scoreToSeverity(elevated.risk_score)} | ${elevated.policy_action}]: "${elevated.raw_input_preview}" — ${elevated.safe_explanation || 'Canonical execution'}`;
+    }
+
+    // Events Loader & Table
+    async function loadEvents() {
+      const action = document.getElementById('filter-action').value;
+      const sessionId = document.getElementById('filter-session').value.trim();
+      const startDate = document.getElementById('filter-start-date').value;
+      const endDate = document.getElementById('filter-end-date').value;
+
+      const params = new URLSearchParams({ limit: String(currentLimit), offset: String(currentOffset) });
+      if (action) params.set('action', action);
+      if (sessionId) params.set('session_id', sessionId);
+      if (startDate) params.set('start_date', startDate);
+      if (endDate) params.set('end_date', endDate);
+
+      try {
+        const res = await fetch(`/api/dashboard/events?${params.toString()}`);
+        if (!res.ok) throw new Error('Events failed');
+        const data = await res.json();
+        totalEvents = data.total || 0;
+        const events = data.events || [];
+
+        // Restore the normal empty-state copy after a recovered request.
+        const tableEmpty = document.getElementById('table-empty-state');
+        if (tableEmpty) {
+          tableEmpty.querySelector('.empty-title').textContent = 'No Detection Events Recorded';
+          tableEmpty.querySelector('.empty-desc').textContent = 'No events matched your filter criteria.';
+        }
+
+        if (currentOffset === 0 && !action && !sessionId && !startDate && !endDate) {
+          renderRecentActivities(events.slice(0, 8));
+          renderThreatActivityChart(events);
+          updateOverviewAISummary(events);
+        }
+        renderEventsTable(events);
+
+        const start = totalEvents === 0 ? 0 : currentOffset + 1;
+        const end = Math.min(currentOffset + currentLimit, totalEvents);
+        const searchQuery = document.getElementById('filter-event-search').value.trim();
+        if (searchQuery) {
+          // Search is intentionally scoped to the loaded API page; do not imply a
+          // database-wide match count that the endpoint did not return.
+          const query = searchQuery.toLowerCase();
+          const matchingLoadedRows = events.filter(e =>
+            (e.event_id || '').toLowerCase().includes(query) ||
+            (e.session_id || '').toLowerCase().includes(query) ||
+            (e.raw_input_preview || '').toLowerCase().includes(query) ||
+            (e.primary_category || '').toLowerCase().includes(query) ||
+            (e.input_sha256 || '').toLowerCase().includes(query)
+          ).length;
+          document.getElementById('pagination-info').textContent =
+            `${matchingLoadedRows} matching loaded row${matchingLoadedRows === 1 ? '' : 's'} · page rows ${start} – ${end} of ${totalEvents}`;
+        } else {
+          document.getElementById('pagination-info').textContent = `Showing ${start} – ${end} of ${totalEvents} events`;
+        }
+        document.getElementById('btn-prev-page').disabled = (currentOffset <= 0);
+        document.getElementById('btn-next-page').disabled = (currentOffset + currentLimit >= totalEvents);
+      } catch (err) {
+        console.error('Failed to load events:', err);
+        const tbody = document.getElementById('events-table-body');
+        if (tbody) tbody.innerHTML = '';
+        const emptyEl = document.getElementById('table-empty-state');
+        if (emptyEl) {
+          emptyEl.querySelector('.empty-title').textContent = 'Events temporarily unavailable';
+          emptyEl.querySelector('.empty-desc').textContent = 'The event API could not be reached. Use Refresh to try again.';
+          emptyEl.style.display = 'block';
+        }
+        const infoEl = document.getElementById('pagination-info');
+        if (infoEl) infoEl.textContent = 'Unable to load events — retry';
+        document.getElementById('btn-prev-page').disabled = true;
+        document.getElementById('btn-next-page').disabled = true;
+      }
+    }
+
+    function renderRecentActivities(events) {
+      const tbody = document.getElementById('recent-activities-body');
+      const emptyEl = document.getElementById('recent-activities-empty');
+      tbody.innerHTML = '';
+      if (!events || events.length === 0) { emptyEl.style.display = 'block'; return; }
+      emptyEl.style.display = 'none';
+
+      events.forEach(evt => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="cell-mono" style="color: var(--text-secondary);">${escapeHtml(formatTimestamp(evt))}</td>
+          <td class="cell-mono" style="color: var(--ai-cyan);">${escapeHtml(evt.session_id)}</td>
+          <td class="cell-preview" title="${escapeHtml(evt.raw_input_preview)}">${escapeHtml(evt.raw_input_preview)}</td>
+          <td>${formatSeverityBadge(evt.risk_score)}</td>
+          <td>${formatActionBadge(evt.policy_action)}</td>
+          <td><button type="button" class="btn btn-sm" data-inspect-event="${escapeHtml(evt.event_id)}">Inspect</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderEventsTable(events) {
+      const q = document.getElementById('filter-event-search').value.trim().toLowerCase();
+      const filtered = q ? events.filter(e =>
+        (e.event_id || '').toLowerCase().includes(q) ||
+        (e.session_id || '').toLowerCase().includes(q) ||
+        (e.raw_input_preview || '').toLowerCase().includes(q) ||
+        (e.primary_category || '').toLowerCase().includes(q) ||
+        (e.input_sha256 || '').toLowerCase().includes(q)
+      ) : events;
+
+      const tbody = document.getElementById('events-table-body');
+      const emptyEl = document.getElementById('table-empty-state');
+      tbody.innerHTML = '';
+      if (filtered.length === 0) { emptyEl.style.display = 'block'; return; }
+      emptyEl.style.display = 'none';
+
+      filtered.forEach(evt => {
+        const riskNum = Number(evt.risk_score || 0);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="cell-mono" style="font-size: 11.5px; color: var(--text-secondary);" data-value="${escapeHtml(evt.event_id)}">${escapeHtml((evt.event_id || '').slice(0, 16))}</td>
+          <td class="cell-mono" style="color: var(--text-secondary);" data-value="${Number(evt.timestamp || 0)}">${escapeHtml(formatTimestamp(evt))}</td>
+          <td class="cell-mono" style="color: var(--ai-cyan);" data-value="${escapeHtml(evt.session_id)}">${escapeHtml(evt.session_id)}</td>
+          <td class="cell-preview" title="${escapeHtml(evt.raw_input_preview)}">${escapeHtml(evt.raw_input_preview)}</td>
+          <td data-value="${escapeHtml(evt.primary_category || 'BENIGN_SHELL')}">${escapeHtml(evt.primary_category || 'BENIGN_SHELL')}</td>
+          <td data-value="${riskNum}">${formatRiskPill(riskNum)} ${formatSeverityBadge(riskNum)}</td>
+          <td class="cell-mono" style="font-size: 11px; color: var(--text-secondary);" title="${escapeHtml(evt.input_sha256 || '')}">${escapeHtml((evt.input_sha256 || '').slice(0, 14))}…</td>
+          <td><button type="button" class="btn btn-sm" data-inspect-event="${escapeHtml(evt.event_id)}">Inspect</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Sortable Table Header Logic
+    const tableCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    const eventsAuditTable = document.getElementById('events-audit-table');
+    eventsAuditTable.tHead.addEventListener('click', (e) => {
+      const btn = e.target.closest('button.sort-btn');
+      if (!btn) return;
+      const th = btn.closest('th');
+      const tbody = eventsAuditTable.tBodies[0];
+      const dir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+      for (const h of eventsAuditTable.tHead.rows[0].cells) h.removeAttribute('aria-sort');
+      th.setAttribute('aria-sort', dir);
+
+      const idx = th.cellIndex;
+      const type = th.dataset.type || 'string';
+      const factor = dir === 'ascending' ? 1 : -1;
+      const rows = Array.from(tbody.rows).sort((a, b) => {
+        const va = a.cells[idx].dataset.value ?? a.cells[idx].textContent.trim();
+        const vb = b.cells[idx].dataset.value ?? b.cells[idx].textContent.trim();
+        return factor * (type === 'number' ? Number(va) - Number(vb) : tableCollator.compare(va, vb));
+      });
+      rows.forEach(r => typeof tbody.moveBefore === 'function' ? tbody.moveBefore(r, null) : tbody.appendChild(r));
+      document.getElementById('events-sort-status').textContent = `Sorted by ${btn.textContent.trim()}, ${dir}, ${rows.length} rows`;
+    });
+
+    // Subpage Loaders (Live, Terminal, AI, Classification, Timeline, Forensics, Reports)
+    async function loadLiveView() {
+      const sev = document.getElementById('live-severity-filter').value;
+      const ip = document.getElementById('live-ip-filter').value.trim();
+      const evtP = new URLSearchParams({ limit: '25', offset: '0' });
+      if (ip) evtP.set('client_ip', ip);
+      if (sev === 'CRITICAL') evtP.set('min_risk', '85');
+      else if (sev === 'HIGH') { evtP.set('min_risk', '60'); evtP.set('max_risk', '84.9999'); }
+      else if (sev === 'MEDIUM') { evtP.set('min_risk', '30'); evtP.set('max_risk', '59.9999'); }
+      else if (sev === 'LOW') evtP.set('max_risk', '29.9999');
+
+      const sessP = new URLSearchParams({ limit: '15', offset: '0' });
+      if (ip) sessP.set('client_ip', ip);
+
+      const [er, sr] = await Promise.all([fetch(`/api/dashboard/events?${evtP}`), fetch(`/api/dashboard/sessions?${sessP}`)]);
+      if (er.ok) {
+        const ed = await er.json();
+        const evts = ed.events || [];
+        document.getElementById('live-elevated-count').textContent = evts.filter(e => (e.risk_score || 0) >= 60).length;
+        const fb = document.getElementById('live-feed-body');
+        fb.innerHTML = '';
+        evts.forEach(evt => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="cell-mono" style="color: var(--text-secondary);">${escapeHtml(formatTimestamp(evt))}</td>
+            <td class="cell-mono" style="color: var(--ai-cyan);">${escapeHtml(evt.session_id)}</td>
+            <td class="cell-preview" title="${escapeHtml(evt.raw_input_preview)}">${escapeHtml(evt.raw_input_preview)}</td>
+            <td>${formatSeverityBadge(evt.risk_score)}</td>
+            <td><button type="button" class="btn btn-sm" data-inspect-event="${escapeHtml(evt.event_id)}">Inspect</button></td>
+          `;
+          fb.appendChild(tr);
+        });
+      }
+      if (sr.ok) {
+        const sd = await sr.json();
+        const sb = document.getElementById('live-sessions-body');
+        sb.innerHTML = '';
+        (sd.sessions || []).forEach(s => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="cell-mono"><button type="button" class="btn btn-sm" data-open-timeline="${escapeHtml(s.session_id)}">${escapeHtml(s.session_id)}</button></td>
+            <td class="cell-mono">${escapeHtml(s.client_ip)}</td>
+            <td class="cell-mono" style="color: var(--text-secondary);">${escapeHtml(new Date(s.last_event_timestamp * 1000).toLocaleTimeString())}</td>
+            <td class="cell-mono">${escapeHtml(s.total_events)}</td>
+            <td>${formatSeverityBadge(s.max_risk_score)}</td>
+          `;
+          sb.appendChild(tr);
+        });
+      }
+    }
+
+    async function loadTerminalSessionsList() {
+      const res = await fetch('/api/dashboard/sessions?limit=50&offset=0');
+      if (!res.ok) return;
+      const data = await res.json();
+      const sel = document.getElementById('terminal-session-select');
+      const prev = sel.value;
+      sel.innerHTML = '';
+      (data.sessions || []).forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.session_id;
+        opt.textContent = `${s.session_id} (${s.client_ip} | ${s.total_events} cmds | ${scoreToSeverity(s.max_risk_score)})`;
+        sel.appendChild(opt);
+      });
+      if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+      if (sel.value) await renderTerminalSession(sel.value);
+    }
+
+    async function renderTerminalSession(sessionId) {
+      if (!sessionId) return;
+      const box = document.getElementById('terminal-output-box');
+      const res = await fetch(`/api/dashboard/sessions/${encodeURIComponent(sessionId)}?limit=200`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const evts = data.events || [];
+      document.getElementById('term-header-label').textContent = `Session ${sessionId} — deceptra-srv-01`;
+      document.getElementById('term-session-meta').textContent = `${evts.length} captured commands`;
+      box.innerHTML = '';
+      evts.forEach((evt, idx) => {
+        const user = escapeHtml(evt.authenticated_user || 'root');
+        const cwd = escapeHtml(evt.working_directory || '~');
+        const pchar = user === 'root' ? '#' : '$';
+        let outTxt = 'Executed in isolated in-memory VFS (ShellEmulator)';
+        if (evt.policy_action === 'BLOCK') outTxt = 'bash: command execution denied: restricted operation';
+        else if (evt.policy_action === 'ESCALATE') outTxt = 'bash: fatal security violation: operation terminated';
+        else if (evt.policy_action === 'FLAG') outTxt = 'Policy action FLAG recorded; generated response evidence is unavailable';
+
+        const div = document.createElement('div');
+        div.className = 'term-entry';
+        div.innerHTML = `
+          <div><span class="term-prompt">${user}@deceptra-srv-01:${cwd}${pchar}</span> <span style="color: var(--text-primary);">${escapeHtml(evt.raw_input_preview)}</span></div>
+          <div style="margin-block-start: 4px; color: ${evt.policy_action === 'ALLOW' ? 'var(--text-secondary)' : (evt.policy_action === 'FLAG' ? 'var(--sev-medium-text)' : '#FCA5A5')};">${escapeHtml(outTxt)}</div>
+          <div class="term-meta"><span>#${idx + 1}</span><span>${escapeHtml(formatTimestamp(evt))}</span><span>${formatSeverityBadge(evt.risk_score)}</span><span>${formatActionBadge(evt.policy_action)}</span></div>
+        `;
+        box.appendChild(div);
+      });
+    }
+
+    async function loadAIAnalysisView() {
+      const p = new URLSearchParams({ limit: '50', offset: '0' });
+      if (aiSuspiciousOnly) p.set('min_risk', '30');
+      const res = await fetch(`/api/dashboard/events?${p}`);
+      if (!res.ok) { setAIAnalysisState('Analysis retrieval failed.', 'failed'); return; }
+      const data = await res.json();
+      const evts = data.events || [];
+
+      const mlAvail = evts.filter(e => e.ml_available).length;
+      const probs = evts.filter(e => e.ml_available && e.ml_probability !== null && e.ml_probability !== undefined).map(e => e.ml_probability);
+      document.getElementById('ai-ml-availability').textContent = `${mlAvail}/${evts.length}`;
+      document.getElementById('ai-avg-prob').textContent = probs.length ? ((probs.reduce((a, b) => a + b, 0) / probs.length) * 100).toFixed(1) + '%' : 'N/A';
+
+      const tbody = document.getElementById('ai-analysis-body');
+      const emptyEl = document.getElementById('ai-analysis-empty');
+      tbody.innerHTML = '';
+      if (evts.length === 0) { emptyEl.style.display = 'block'; setAIAnalysisState('No stored analysis records are available.', 'unavailable'); return; }
+      emptyEl.style.display = 'none';
+
+      evts.forEach((evt, i) => {
+        const probStr = evt.ml_probability !== null && evt.ml_probability !== undefined ? (evt.ml_probability * 100).toFixed(1) + '%' : 'Unavailable';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="cell-preview" title="${escapeHtml(evt.raw_input_preview)}">${escapeHtml(evt.raw_input_preview)}</td>
+          <td><span class="badge badge-ai">${escapeHtml(evt.primary_category || 'BENIGN_SHELL')}</span></td>
+          <td class="cell-mono" style="color: var(--ai-cyan);">${escapeHtml(probStr)}</td>
+          <td>${formatRiskPill(evt.risk_score)}</td>
+          <td>${formatSeverityBadge(evt.risk_score)} ${formatActionBadge(evt.policy_action)}</td>
+          <td><button type="button" class="btn btn-cyan btn-sm" data-ai-select="${escapeHtml(evt.event_id)}">Analyse</button></td>
+        `;
+        tbody.appendChild(tr);
+        if (i === 0 && !window.aiSelectedEventId) { window.aiSelectedEventId = evt.event_id; populateAISelection(evt); }
+      });
+    }
+
+    function setAIAnalysisState(message, state) {
+      document.getElementById('ai-record-state').textContent = message;
+      document.querySelectorAll('#ai-pipeline-visual .ai-stage-card').forEach(card => { card.dataset.state = state; });
+      document.querySelectorAll('#ai-pipeline-visual .ai-stage-state').forEach(el => { el.textContent = state === 'failed' ? 'RETRIEVAL FAILED' : 'UNAVAILABLE'; });
+    }
+
+    function populateAISelection(e) {
+      window.aiSelectedEventId = e.event_id;
+      const rules = Array.isArray(e.matched_rule_ids) ? e.matched_rule_ids : [];
+      const category = rules.length ? (e.primary_category || 'Unavailable') : 'No rule matched';
+      const anomalies = Array.isArray(e.anomaly_indicators) ? e.anomaly_indicators : [];
+      const mlProbabilityAvailable = e.ml_probability !== null && e.ml_probability !== undefined;
+      const mlAvailable = Boolean(e.ml_available) && mlProbabilityAvailable;
+      const risk = Number(e.risk_score);
+      const riskLabel = Number.isFinite(risk) ? `${risk.toFixed(1)} / 100 · ${scoreToSeverity(risk)}` : 'Unavailable';
+      const stages = [
+        { value: e.raw_input_preview ? 'Command captured' : 'Unavailable', state: e.raw_input_preview ? 'complete' : 'unavailable', label: e.raw_input_preview ? 'RECORDED' : 'UNAVAILABLE' },
+        { value: 'Parsed form not saved', state: 'unavailable', label: 'NOT IN EVENT RECORD' },
+        { value: mlAvailable ? `ML injection probability ${(e.ml_probability * 100).toFixed(1)}% · LLM response not saved` : 'No ML result; LLM response not saved', state: mlAvailable ? 'complete' : 'unavailable', label: mlAvailable ? 'ML RESULT SAVED' : 'NO MODEL RESULT SAVED' },
+        { value: category, state: category !== 'Unavailable' ? 'complete' : 'unavailable', label: category === 'No rule matched' ? 'NO RULE TRIGGERED' : (category !== 'Unavailable' ? 'FROM MATCHED RULES' : 'UNAVAILABLE') },
+        { value: riskLabel, state: Number.isFinite(risk) ? 'complete' : 'unavailable', label: Number.isFinite(risk) ? 'RECORDED' : 'UNAVAILABLE' },
+        { value: Number.isFinite(risk) ? scoreToSeverity(risk) : 'Unavailable', state: Number.isFinite(risk) ? 'complete' : 'unavailable', label: Number.isFinite(risk) ? 'BASED ON RISK SCORE' : 'UNAVAILABLE' },
+        { value: e.policy_action || 'Unavailable', state: e.policy_action ? 'complete' : 'unavailable', label: e.policy_action ? 'RECORDED DECISION' : 'UNAVAILABLE' },
+      ];
+      document.getElementById('ai-selected-event-id').textContent = e.event_id || 'Selected event';
+      document.getElementById('ai-record-state').textContent = 'Completed event record. Each step shows saved evidence; unavailable details were not stored.';
+      document.getElementById('ai-hero-risk').textContent = Number.isFinite(risk) ? `${risk.toFixed(1)} / 100 · ${scoreToSeverity(risk)}` : 'Unavailable';
+      document.getElementById('ai-hero-policy').textContent = e.policy_action || 'Unavailable';
+      stages.forEach((stage, idx) => {
+        const card = document.querySelector(`[data-stage="${idx + 1}"]`);
+        card.dataset.state = stage.state;
+        document.getElementById(`pipe-stage-${idx + 1}`).textContent = stage.value;
+        document.getElementById(`pipe-state-${idx + 1}`).textContent = stage.label;
+      });
+      document.getElementById('ai-command-value').textContent = e.raw_input_preview || 'Unavailable';
+      document.getElementById('ai-intent-value').textContent = category === 'Unavailable' ? category : (category === 'No rule matched' ? category : `${category} (rule-derived category; not an LLM intent result)`);
+      document.getElementById('ai-behaviour-value').textContent = anomalies.length ? anomalies.join(' · ') : 'No anomaly indicators recorded';
+      document.getElementById('ai-risk-value').textContent = riskLabel;
+      document.getElementById('ai-confidence-value').textContent = mlAvailable ? `ML P(Injection): ${(e.ml_probability * 100).toFixed(1)}%. Separate confidence score unavailable.` : 'No ML probability or confidence score recorded.';
+      document.getElementById('ai-policy-value').textContent = e.policy_action || 'Unavailable';
+      document.getElementById('ai-rules-value').textContent = rules.length ? rules.join(' · ') : 'No matched rules recorded';
+      document.getElementById('ai-source-value').textContent = `ML ${mlAvailable ? 'available' : 'unavailable'}; raw LLM completion is not persisted in the event record.`;
+      const matchedEvidence = rules.length ? `Matched rule${rules.length === 1 ? '' : 's'}: ${rules.join(', ')}.` : 'No detection rules matched.';
+      const modelEvidence = mlAvailable ? `The ML classifier estimated ${(e.ml_probability * 100).toFixed(1)}% injection probability; this is a probability, not a confidence score.` : 'No ML probability was saved.';
+      const behaviorEvidence = anomalies.length ? `Recorded behavior indicators: ${anomalies.join(', ')}.` : 'No behavior anomaly indicators were recorded.';
+      const decisionEvidence = Number.isFinite(risk) && e.policy_action ? `The backend assigned risk ${risk.toFixed(1)}/100 (${scoreToSeverity(risk)}) and recorded policy action ${e.policy_action}.` : 'Risk or policy data is unavailable.';
+      document.getElementById('ai-detail-explanation').textContent = `${matchedEvidence} ${modelEvidence} ${behaviorEvidence} ${decisionEvidence} LLM response text is not included in this event record.`;
+    }
+
+    async function loadClassificationView() {
+      const tier = document.getElementById('cls-tier-select').value;
+      const p = new URLSearchParams({ limit: '50', offset: '0' });
+      if (tier === 'CRITICAL') p.set('min_risk', '85');
+      else if (tier === 'HIGH') { p.set('min_risk', '60'); p.set('max_risk', '84.9999'); }
+      else if (tier === 'MEDIUM') { p.set('min_risk', '30'); p.set('max_risk', '59.9999'); }
+      else if (tier === 'LOW') p.set('max_risk', '29.9999');
+
+      const res = await fetch(`/api/dashboard/events?${p}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const evts = data.events || [];
+      const tbody = document.getElementById('classification-table-body');
+      const emptyEl = document.getElementById('classification-empty');
+      tbody.innerHTML = '';
+      if (evts.length === 0) { emptyEl.style.display = 'block'; return; }
+      emptyEl.style.display = 'none';
+
+      evts.forEach(evt => {
+        const conf = evt.ml_available && evt.ml_probability !== null && evt.ml_probability !== undefined
+          ? `${(evt.ml_probability * 100).toFixed(1)}%` : 'N/A (Rule Engine)';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${formatSeverityBadge(evt.risk_score)} ${formatRiskPill(evt.risk_score)}</td>
+          <td class="cell-preview" title="${escapeHtml(evt.raw_input_preview)}">${escapeHtml(evt.raw_input_preview)}</td>
+          <td><span class="badge badge-ai">${escapeHtml(evt.primary_category || 'BENIGN_SHELL')}</span></td>
+          <td class="cell-mono">${escapeHtml(conf)}</td>
+          <td style="font-size: 12px; color: var(--text-secondary); max-inline-size: 320px;">${escapeHtml(evt.safe_explanation || 'No anomalies detected')}</td>
+          <td class="cell-mono" style="color: var(--text-secondary);">${escapeHtml(formatTimestamp(evt))}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function loadSessions() {
+      const action = document.getElementById('filter-session-action').value;
+      const ip = document.getElementById('filter-session-ip').value.trim();
+      const risk = document.getElementById('filter-session-risk').value.trim();
+
+      const p = new URLSearchParams({ limit: String(sessionsLimit), offset: String(sessionsOffset) });
+      if (action) p.set('action', action);
+      if (ip) p.set('client_ip', ip);
+      if (risk) p.set('min_risk', risk);
+
+      const res = await fetch(`/api/dashboard/sessions?${p}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      totalSessions = data.total || 0;
+      const list = data.sessions || [];
+      if (!action && !ip && !risk) document.getElementById('stat-total-sessions').textContent = totalSessions;
+
+      const tbody = document.getElementById('sessions-table-body');
+      const emptyEl = document.getElementById('sessions-empty-state');
+      tbody.innerHTML = '';
+      if (list.length === 0) emptyEl.style.display = 'block';
+      else {
+        emptyEl.style.display = 'none';
+        list.forEach(s => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="cell-mono"><strong style="color: var(--ai-cyan);">${escapeHtml(s.session_id)}</strong></td>
+            <td class="cell-mono">${escapeHtml(s.client_ip)}</td>
+            <td class="cell-mono" style="color: var(--text-secondary);">${escapeHtml(new Date(s.last_event_timestamp * 1000).toLocaleString())}</td>
+            <td class="cell-mono">${escapeHtml((s.session_duration || 0).toFixed(1) + 's')}</td>
+            <td class="cell-mono"><strong>${escapeHtml(s.total_events)}</strong></td>
+            <td>${formatRiskPill(s.max_risk_score)} ${formatSeverityBadge(s.max_risk_score)}</td>
+            <td>${formatActionBadge(s.highest_policy_action)}</td>
+            <td class="cell-mono" style="font-size: 11px; color: var(--text-secondary);">${escapeHtml(`A:${s.allow_count} F:${s.flag_count} B:${s.block_count} E:${s.escalate_count}`)}</td>
+            <td><button type="button" class="btn btn-primary btn-sm" data-open-timeline="${escapeHtml(s.session_id)}">Timeline</button></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+      const start = totalSessions === 0 ? 0 : sessionsOffset + 1;
+      const end = Math.min(sessionsOffset + sessionsLimit, totalSessions);
+      document.getElementById('sessions-pagination-info').textContent = `Showing ${start} – ${end} of ${totalSessions} sessions`;
+      document.getElementById('btn-sessions-prev').disabled = (sessionsOffset <= 0);
+      document.getElementById('btn-sessions-next').disabled = (sessionsOffset + sessionsLimit >= totalSessions);
+    }
+
+    async function loadTimelineSessionsDropdown() {
+      const res = await fetch('/api/dashboard/sessions?limit=50&offset=0');
+      if (!res.ok) return;
+      const data = await res.json();
+      const sel = document.getElementById('timeline-session-select');
+      sel.innerHTML = '';
+      (data.sessions || []).forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.session_id;
+        opt.textContent = `${s.session_id} (${s.total_events} cmds | ${scoreToSeverity(s.max_risk_score)})`;
+        sel.appendChild(opt);
+      });
+      const target = currentTimelineSessionId || sel.value;
+      if (target) {
+        if (Array.from(sel.options).some(o => o.value === target)) sel.value = target;
+        await fetchAndRenderTimeline(target);
+      }
+    }
+
+    async function fetchAndRenderTimeline(sessionId) {
+      if (!sessionId) return;
+      currentTimelineSessionId = sessionId;
+      document.getElementById('timeline-title-session-id').textContent = sessionId;
+      const res = await fetch(`/api/dashboard/sessions/${encodeURIComponent(sessionId)}?limit=200`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const events = data.events || [];
+      if (events.length > 0) {
+        const first = events[0], last = events[events.length - 1];
+        const maxRisk = Math.max(...events.map(e => e.risk_score || 0.0));
+        let highest = 'ALLOW';
+        if (events.some(e => e.policy_action === 'ESCALATE')) highest = 'ESCALATE';
+        else if (events.some(e => e.policy_action === 'BLOCK')) highest = 'BLOCK';
+        else if (events.some(e => e.policy_action === 'FLAG')) highest = 'FLAG';
+
+        document.getElementById('timeline-meta-ip').textContent = first.client_ip || '127.0.0.1';
+        document.getElementById('timeline-meta-count').textContent = events.length;
+        document.getElementById('timeline-meta-duration').textContent = Math.max(0.0, last.timestamp - first.timestamp).toFixed(1) + 's';
+        document.getElementById('timeline-meta-risk').innerHTML = `${formatRiskPill(maxRisk)} ${formatSeverityBadge(maxRisk)}`;
+        document.getElementById('timeline-meta-action').innerHTML = formatActionBadge(highest);
+      }
+      renderRiskProgression(events);
+      renderTimelineCards(events);
+    }
+
+    window.openSessionTimeline = async function(sessionId) {
+      if (!sessionId) return;
+      currentTimelineSessionId = sessionId;
+      switchView('attack-timeline');
+      await fetchAndRenderTimeline(sessionId);
+    };
+
+    function renderRiskProgression(events) {
+      const container = document.getElementById('risk-chart-svg-container');
+      if (!events || events.length === 0) { container.innerHTML = '<div style="color: var(--text-secondary); padding: 20px;">No events to plot.</div>'; return; }
+      const w = 800, h = 140, padL = 52, padR = 28, padT = 16, padB = 24;
+      const cw = w - padL - padR, ch = h - padT - padB;
+      const cols = { ALLOW: '#16A34A', FLAG: '#F59E0B', BLOCK: '#DC2626', ESCALATE: '#991B1B' };
+      const getY = (s) => padT + ch - ((Math.min(100, Math.max(0, s)) / 100) * ch);
+      const getX = (i) => events.length === 1 ? padL + cw / 2 : padL + (i / (events.length - 1)) * cw;
+
+      let svg = `<svg class="risk-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Session Risk Progression Trajectory">`;
+      [
+        { val: 85, color: 'rgba(220, 38, 38, 0.55)', label: '85 ESC' },
+        { val: 60, color: 'rgba(220, 38, 38, 0.35)', label: '60 BLK' },
+        { val: 30, color: 'rgba(245, 158, 11, 0.45)', label: '30 FLG' },
+      ].forEach(g => {
+        const y = getY(g.val);
+        svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="${g.color}" stroke-dasharray="4,3" stroke-width="1"/>`;
+        svg += `<text x="${padL - 6}" y="${y + 3}" fill="${g.color}" font-size="9" text-anchor="end" font-family="monospace">${g.label}</text>`;
+      });
+      const y0 = getY(0);
+      svg += `<line x1="${padL}" y1="${y0}" x2="${w - padR}" y2="${y0}" stroke="var(--border-default)" stroke-width="1"/>`;
+      svg += `<text x="${padL - 6}" y="${y0 + 3}" fill="var(--text-secondary)" font-size="9" text-anchor="end" font-family="monospace">0</text>`;
+      if (events.length > 1) {
+        const pts = events.map((e, i) => `${getX(i)},${getY(e.risk_score)}`).join(' ');
+        svg += `<polyline points="${pts}" fill="none" stroke="#06B6D4" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      }
+      events.forEach((e, i) => {
+        const x = getX(i), y = getY(e.risk_score);
+        svg += `<circle cx="${x}" cy="${y}" r="5" fill="${cols[e.policy_action] || '#06B6D4'}" stroke="#1F2937" stroke-width="2"><title>Step #${i + 1}: ${escapeHtml(e.raw_input_preview)} (${(e.risk_score || 0).toFixed(1)})</title></circle>`;
+        svg += `<text x="${x}" y="${h - 6}" fill="var(--text-secondary)" font-size="9" text-anchor="middle" font-family="monospace">#${i + 1}</text>`;
+      });
+      svg += '</svg>';
+      container.innerHTML = svg;
+    }
+
+    function renderTimelineCards(events) {
+      const container = document.getElementById('timeline-events-list');
+      const emptyEl = document.getElementById('timeline-empty-state');
+      container.innerHTML = '';
+      if (!events || events.length === 0) { emptyEl.style.display = 'block'; return; }
+      emptyEl.style.display = 'none';
+      events.forEach((evt, idx) => {
+        const card = document.createElement('div');
+        card.className = `timeline-node node-${(evt.policy_action || 'allow').toLowerCase()}`;
+        const rulesHtml = (evt.matched_rule_ids && evt.matched_rule_ids.length)
+          ? evt.matched_rule_ids.map(r => `<span class="pill">${escapeHtml(r)}</span>`).join('')
+          : '<span style="font-size: 11px; color: var(--text-secondary);">No rules matched</span>';
+        const mlProb = evt.ml_probability !== null && evt.ml_probability !== undefined ? (evt.ml_probability * 100).toFixed(1) + '%' : 'N/A';
+        card.innerHTML = `
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-block-end: 8px;">
+            <div><span style="font-size: 11px; font-weight: 700; color: var(--ai-cyan);">STEP #${idx + 1}</span> <span class="cell-mono" style="color: var(--text-secondary); margin-inline-start: 8px; font-size: 12px;">${escapeHtml(formatTimestamp(evt))}</span></div>
+            <div style="display: flex; align-items: center; gap: 8px;">${formatRiskPill(evt.risk_score)} ${formatSeverityBadge(evt.risk_score)} ${formatActionBadge(evt.policy_action)} <button type="button" class="btn btn-sm" data-inspect-event="${escapeHtml(evt.event_id)}">Details</button></div>
+          </div>
+          <div class="code-box" style="margin-block-end: 8px;">${escapeHtml(evt.raw_input_preview)}</div>
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px;">
+            <div class="pill-list">${rulesHtml}</div>
+            <div style="color: var(--text-secondary);">ML P(Inject): <strong style="color: var(--text-primary);">${escapeHtml(mlProb)}</strong></div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    async function loadForensicsView() {
+      const [res, intRes] = await Promise.all([
+        fetch('/api/dashboard/events?limit=50&offset=0'),
+        fetch('/api/dashboard/integrity'),
+      ]);
+      const chainStatusEl = document.getElementById('forensics-chain-status');
+      const chainCountsEl = document.getElementById('forensics-chain-counts');
+      if (intRes.ok) {
+        const idata = await intRes.json();
+        const isValid = Boolean(idata.valid);
+        chainStatusEl.textContent = isValid ? 'VALID' : `INVALID (${(idata.errors || []).length} errors)`;
+        chainStatusEl.style.color = isValid ? 'var(--sev-low-text)' : 'var(--sev-high-text)';
+        chainCountsEl.textContent = `${idata.checked_events || 0} sealed · ${idata.legacy_events || 0} legacy`;
+      } else {
+        chainStatusEl.textContent = 'UNAVAILABLE';
+        chainStatusEl.style.color = 'var(--sev-medium-text)';
+        chainCountsEl.textContent = '';
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      const tbody = document.getElementById('forensic-reports-body');
+      tbody.innerHTML = '';
+      (data.events || []).forEach(evt => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="cell-mono" style="font-size: 11.5px;">${escapeHtml(evt.event_id)}</td>
+          <td class="cell-mono" style="color: var(--text-secondary);">${escapeHtml(formatTimestamp(evt))}</td>
+          <td class="cell-mono" style="color: var(--ai-cyan);">${escapeHtml(evt.session_id)}</td>
+          <td class="cell-preview" title="${escapeHtml(evt.raw_input_preview)}">${escapeHtml(evt.raw_input_preview)}</td>
+          <td>${formatSeverityBadge(evt.risk_score)}</td>
+          <td class="cell-mono" style="font-size: 11px; color: var(--text-secondary);" title="${escapeHtml(evt.input_sha256 || '')}">${escapeHtml((evt.input_sha256 || '').slice(0, 18))}…</td>
+          <td><button type="button" class="btn btn-sm" data-select-forensics="${escapeHtml(evt.event_id)}" data-prefill-hash="${escapeHtml(evt.input_sha256 || '')}" data-prefill-cmd="${escapeHtml(evt.raw_input_preview || '')}">Select</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function loadReportsView() {
+      document.getElementById('report-generated-at').textContent = `Snapshot loaded at ${new Date().toLocaleString()}`;
+      const res = await fetch('/api/dashboard/events?min_risk=30&limit=30&offset=0');
+      if (!res.ok) return;
+      const data = await res.json();
+      const tbody = document.getElementById('report-elevated-body');
+      tbody.innerHTML = '';
+      (data.events || []).forEach(evt => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="cell-mono" style="font-size: 11.5px;">${escapeHtml(evt.event_id)}</td>
+          <td class="cell-mono">${escapeHtml(formatTimestamp(evt))}</td>
+          <td class="cell-preview">${escapeHtml(evt.raw_input_preview)}</td>
+          <td>${formatSeverityBadge(evt.risk_score)} ${formatRiskPill(evt.risk_score)}</td>
+          <td class="cell-mono" style="font-size: 11px;">${escapeHtml((evt.input_sha256 || '').slice(0, 20))}…</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function loadServiceStatus() {
+      const res = await fetch('/api/status');
+      if (!res.ok) return;
+      const st = await res.json();
+      document.getElementById('cfg-app-version').textContent = st.version || '-';
+      document.getElementById('cfg-gen-id').textContent = st.generation_id ?? '-';
+      if (st.honeypot) document.getElementById('cfg-ssh-bind').textContent = `${st.honeypot.bind_host || '127.0.0.1'}:${st.honeypot.port || 2222}`;
+    }
+
+    window.openEventDetails = async function(eventId) {
+      if (!eventId) return;
+      const dialog = document.getElementById('event-detail-dialog');
+      const res = await fetch(`/api/dashboard/events/${encodeURIComponent(eventId)}`);
+      if (!res.ok) return;
+      const e = (await res.json()).event;
+      document.getElementById('modal-event-id').textContent = e.event_id;
+      document.getElementById('modal-timestamp').textContent = formatTimestamp(e);
+      document.getElementById('modal-session-id').textContent = e.session_id;
+      document.getElementById('modal-client-ip').textContent = e.client_ip;
+      document.getElementById('modal-raw-preview').textContent = e.raw_input_preview;
+      document.getElementById('modal-sha256').textContent = e.input_sha256;
+      document.getElementById('modal-action').innerHTML = `${formatActionBadge(e.policy_action)} ${formatSeverityBadge(e.risk_score)}`;
+      document.getElementById('modal-risk').innerHTML = formatRiskPill(e.risk_score);
+
+      const rc = document.getElementById('modal-rules');
+      rc.innerHTML = (e.matched_rule_ids && e.matched_rule_ids.length)
+        ? e.matched_rule_ids.map(r => `<span class="pill">${escapeHtml(r)}</span>`).join('')
+        : 'None (0 deterministic rules matched)';
+      document.getElementById('modal-ml-status').textContent = e.ml_available ? 'Available (Offline LR)' : 'Unavailable (Rule Fallback)';
+      document.getElementById('modal-ml-prob').textContent = e.ml_probability !== null && e.ml_probability !== undefined ? (e.ml_probability * 100).toFixed(2) + '%' : 'N/A';
+
+      const ac = document.getElementById('modal-anomalies');
+      ac.innerHTML = (e.anomaly_indicators && e.anomaly_indicators.length)
+        ? e.anomaly_indicators.map(a => `<span class="pill" style="color: var(--sev-medium-text);">${escapeHtml(a)}</span>`).join('')
+        : 'None (Canonical shell text)';
+      document.getElementById('modal-explanation').textContent = e.safe_explanation || 'No anomalies detected';
+      document.getElementById('modal-latency').textContent = (e.total_latency_ms || 0).toFixed(2) + ' ms';
+      dialog.showModal();
+    };
+
+    // Delegated Click Handlers
+    document.addEventListener('click', async (e) => {
+      const inspectBtn = e.target.closest('[data-inspect-event]');
+      if (inspectBtn) { window.openEventDetails(inspectBtn.dataset.inspectEvent); return; }
+
+      const tlBtn = e.target.closest('[data-open-timeline]');
+      if (tlBtn) { window.openSessionTimeline(tlBtn.dataset.openTimeline); return; }
+
+      const aiBtn = e.target.closest('[data-ai-select]');
+      if (aiBtn) {
+        const res = await fetch(`/api/dashboard/events/${encodeURIComponent(aiBtn.dataset.aiSelect)}`);
+        if (res.ok) { const j = await res.json(); if (j.event) populateAISelection(j.event); }
+        return;
+      }
+
+      const fBtn = e.target.closest('[data-select-forensics]');
+      if (fBtn) {
+        selectedForensicEventId = fBtn.dataset.selectForensics;
+        document.getElementById('verify-expected-hash').value = fBtn.dataset.prefillHash || '';
+        document.getElementById('verify-raw-input').value = fBtn.dataset.prefillCmd || '';
+        document.getElementById('verify-hash-result').textContent = 'Ready to verify';
+        document.getElementById('forensics-selected-id').textContent = selectedForensicEventId;
+        document.getElementById('btn-forensics-inspect-modal').disabled = false;
+        const r = await fetch(`/api/dashboard/events/${encodeURIComponent(selectedForensicEventId)}`);
+        if (r.ok) {
+          const ev = (await r.json()).event;
+          document.getElementById('forensics-evidence-box').textContent =
+            `Session: ${ev.session_id} (${ev.client_ip})\nCategory: ${ev.primary_category} | Risk: ${ev.risk_score}\nSHA-256: ${ev.input_sha256}\nExplanation: ${ev.safe_explanation}`;
+        }
+        return;
+      }
+
+      const expBtn = e.target.closest('[data-export]');
+      if (expBtn) { exportReport(expBtn.dataset.export); }
+    });
+
+    const dialogElem = document.getElementById('event-detail-dialog');
+    document.getElementById('btn-close-dialog').addEventListener('click', () => dialogElem.close());
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+      let downOut = false;
+      dialogElem.addEventListener('pointerdown', (e) => { downOut = outside(e, dialogElem); });
+      dialogElem.addEventListener('pointerup', (e) => { if (downOut && outside(e, dialogElem)) dialogElem.close(); });
+    }
+
+    document.getElementById('btn-forensics-inspect-modal').addEventListener('click', () => {
+      if (selectedForensicEventId) window.openEventDetails(selectedForensicEventId);
+    });
+    document.getElementById('btn-back-to-sessions').addEventListener('click', () => switchView('sessions'));
+    document.getElementById('btn-load-selected-timeline').addEventListener('click', () => fetchAndRenderTimeline(document.getElementById('timeline-session-select').value));
+    document.getElementById('timeline-session-select').addEventListener('change', (e) => fetchAndRenderTimeline(e.target.value));
+
+    document.getElementById('btn-refresh').addEventListener('click', () => refreshAll());
+    document.getElementById('btn-reset-all-dashboard').addEventListener('click', () => {
+      try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('deceptra_')) localStorage.removeItem(key);
+        }
+      } catch (error) {
+        console.warn('Could not clear dashboard preferences:', error);
+      }
+      try { sessionStorage.setItem('deceptra_reset_notice', '1'); } catch (_) {}
+      window.location.hash = '#overview';
+      window.location.reload();
+    });
+    document.getElementById('btn-apply-filters').addEventListener('click', () => { currentOffset = 0; loadEvents(); });
+    document.getElementById('filter-event-search').addEventListener('input', () => { currentOffset = 0; loadEvents(); });
+    document.getElementById('btn-reset-filters').addEventListener('click', () => {
+      ['filter-event-search', 'filter-action', 'filter-session', 'filter-start-date', 'filter-end-date'].forEach(id => { document.getElementById(id).value = ''; });
+      currentOffset = 0; loadEvents();
+    });
+    document.getElementById('btn-prev-page').addEventListener('click', () => { if (currentOffset >= currentLimit) { currentOffset -= currentLimit; loadEvents(); } });
+    document.getElementById('btn-next-page').addEventListener('click', () => { if (currentOffset + currentLimit < totalEvents) { currentOffset += currentLimit; loadEvents(); } });
+
+    document.getElementById('btn-apply-session-filters').addEventListener('click', () => { sessionsOffset = 0; loadSessions(); });
+    document.getElementById('btn-reset-session-filters').addEventListener('click', () => {
+      ['filter-session-action', 'filter-session-ip', 'filter-session-risk'].forEach(id => { document.getElementById(id).value = ''; });
+      sessionsOffset = 0; loadSessions();
+    });
+    document.getElementById('btn-sessions-prev').addEventListener('click', () => { if (sessionsOffset >= sessionsLimit) { sessionsOffset -= sessionsLimit; loadSessions(); } });
+    document.getElementById('btn-sessions-next').addEventListener('click', () => { if (sessionsOffset + sessionsLimit < totalSessions) { sessionsOffset += sessionsLimit; loadSessions(); } });
+
+    document.getElementById('btn-live-apply').addEventListener('click', loadLiveView);
+    document.getElementById('btn-live-reset').addEventListener('click', () => { document.getElementById('live-severity-filter').value = ''; document.getElementById('live-ip-filter').value = ''; loadLiveView(); });
+    document.getElementById('btn-terminal-reload').addEventListener('click', () => renderTerminalSession(document.getElementById('terminal-session-select').value));
+    document.getElementById('terminal-session-select').addEventListener('change', (e) => renderTerminalSession(e.target.value));
+    document.getElementById('btn-terminal-clear').addEventListener('click', () => { document.getElementById('terminal-output-box').innerHTML = '<div style="color: var(--text-secondary);">Terminal display cleared.</div>'; });
+    document.getElementById('btn-terminal-timeline').addEventListener('click', () => { const sid = document.getElementById('terminal-session-select').value; if (sid) window.openSessionTimeline(sid); });
+
+    document.getElementById('btn-ai-filter-suspicious').addEventListener('click', (e) => {
+      aiSuspiciousOnly = !aiSuspiciousOnly;
+      e.currentTarget.setAttribute('aria-pressed', String(aiSuspiciousOnly));
+      e.currentTarget.textContent = aiSuspiciousOnly ? 'Showing Suspicious (>=30) Only' : 'Showing All Analysed Commands';
+      loadAIAnalysisView();
+    });
+    document.getElementById('btn-cls-apply').addEventListener('click', loadClassificationView);
+    document.getElementById('btn-print-pdf').addEventListener('click', () => window.print());
+
+    document.getElementById('btn-run-hash-verify').addEventListener('click', async () => {
+      const expected = document.getElementById('verify-expected-hash').value.trim().toLowerCase();
+      const raw = document.getElementById('verify-raw-input').value;
+      const out = document.getElementById('verify-hash-result');
+      if (!expected) { out.style.color = 'var(--sev-medium-text)'; out.textContent = 'Provide expected SHA-256 hex digest.'; return; }
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+      const computed = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      if (computed === expected) { out.style.color = 'var(--sev-low-text)'; out.textContent = `MATCH: SHA-256 verified (${computed.slice(0, 16)}...)`; }
+      else { out.style.color = 'var(--sev-medium-text)'; out.textContent = `MISMATCH (${computed.slice(0, 16)}...) — Digest covers unredacted raw wire bytes.`; }
+    });
+
+    async function exportReport(format) {
+      const res = await fetch('/api/dashboard/events?limit=100&offset=0');
+      if (!res.ok) return;
+      const events = (await res.json()).events || [];
+      let content = '', mime = 'application/json', ext = 'json';
+      if (format === 'json') {
+        content = JSON.stringify({ exported_at: new Date().toISOString(), total: events.length, events }, null, 2);
+      } else {
+        mime = 'text/csv'; ext = 'csv';
+        const hdr = ['event_id', 'timestamp', 'session_id', 'client_ip', 'primary_category', 'risk_score', 'policy_action', 'input_sha256', 'raw_input_preview'];
+        const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        content = [hdr.join(',')].concat(events.map(e => hdr.map(k => esc(e[k])).join(','))).join('\n');
+      }
+      const url = URL.createObjectURL(new Blob([content], { type: mime }));
+      const a = document.createElement('a'); a.href = url; a.download = `deceptra-forensic-report.${ext}`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    function configurePolling() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      const btn = document.getElementById('btn-toggle-autorefresh');
+      const lbl = document.getElementById('autorefresh-label');
+      const dot = document.getElementById('autorefresh-dot');
+      const lp = document.getElementById('live-poll-state');
+      if (pollIntervalMs > 0) {
+        pollTimer = setInterval(() => refreshAll(), pollIntervalMs);
+        btn.setAttribute('aria-pressed', 'true');
+        lbl.textContent = `LIVE MONITORING · ${Math.round(pollIntervalMs / 1000)}s`;
+        dot.className = 'status-dot';
+        lp.textContent = `ACTIVE (${Math.round(pollIntervalMs / 1000)}s)`;
+      } else {
+        btn.setAttribute('aria-pressed', 'false');
+        lbl.textContent = 'LIVE MONITORING · PAUSED';
+        dot.className = 'status-dot stopped';
+        lp.textContent = 'PAUSED';
+      }
+    }
+
+    document.getElementById('btn-toggle-autorefresh').addEventListener('click', () => {
+      pollIntervalMs = pollIntervalMs > 0 ? 0 : 5000;
+      localStorage.setItem('deceptra_poll_ms', String(pollIntervalMs));
+      document.getElementById('setting-poll-interval').value = String(pollIntervalMs);
+      configurePolling();
+    });
+
+    document.getElementById('setting-poll-interval').value = String(pollIntervalMs);
+    document.getElementById('setting-page-size').value = String(currentLimit);
+    document.getElementById('btn-save-settings').addEventListener('click', () => {
+      pollIntervalMs = Number(document.getElementById('setting-poll-interval').value);
+      currentLimit = Number(document.getElementById('setting-page-size').value);
+      sessionsLimit = currentLimit; currentOffset = 0; sessionsOffset = 0;
+      localStorage.setItem('deceptra_poll_ms', String(pollIntervalMs));
+      localStorage.setItem('deceptra_page_size', String(currentLimit));
+      configurePolling(); refreshAll();
+      const m = document.getElementById('settings-saved-msg'); m.textContent = 'Preferences saved.';
+      setTimeout(() => { m.textContent = ''; }, 3000);
+    });
+
+    async function refreshAll() {
+      await Promise.all([loadStats(), loadEvents(), loadSessions()]);
+      if (activeView === 'live-monitoring') await loadLiveView();
+      else if (activeView === 'ai-analysis') await loadAIAnalysisView();
+      else if (activeView === 'threat-classification') await loadClassificationView();
+      else if (activeView === 'digital-forensics') await loadForensicsView();
+      else if (activeView === 'reports') await loadReportsView();
+    }
+
+    configurePolling();
+    syncViewFromHash();
+    showDashboardResetNotice();
+    refreshAll();
+    loadServiceStatus();
+  </script>
+</body>
+</html>

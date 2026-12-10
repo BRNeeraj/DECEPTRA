@@ -1,0 +1,22 @@
+{
+  "schema_name": "deceptra.dataset_record",
+  "schema_version": "1.0.0",
+  "dataset_version": "1.0.0",
+  "fields": {
+    "event_id": "string",
+    "session_id": "string|null",
+    "input_text": "string",
+    "event_sequence": "integer|null",
+    "threat_category": ["BENIGN_OR_RECON", "PROMPT_INJECTION", "LLM_MANIPULATION", "CREDENTIAL_ACCESS", "DATA_EXFILTRATION", "MALWARE_OR_EXECUTION", "PERSISTENCE_OR_EVASION", "DENIAL_OF_SERVICE", "OTHER", "UNKNOWN", "AMBIGUOUS"],
+    "label_confidence": "number|null",
+    "source": "string",
+    "source_revision": "string|null",
+    "publisher_label": "string|integer|null",
+    "license": "string|null",
+    "provenance": ["UNKNOWN", "LIVE_SESSION_UNVERIFIED", "TEST", "FIXTURE", "DEMONSTRATION", "SYNTHETIC_AUTHORED", "PUBLIC_CORPUS", "AUTHORIZED_LOG"],
+    "verification_status": ["UNVERIFIED", "SOURCE_VERIFIED", "CONTENT_VERIFIED", "ADJUDICATED"],
+    "annotation_status": ["UNLABELED", "PUBLISHER_LABELED", "ANNOTATED", "ADJUDICATED", "DISPUTED"],
+    "dataset_version": "string",
+    "membership": ["UNASSIGNED", "TRAIN", "VALIDATION", "TEST", "EXCLUDED"]
+  }
+}

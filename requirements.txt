@@ -1,17 +1,10 @@
-# ==============================================================================
-# DECEPTRA: Explainable Multi-Layer Prompt-Injection Defence for an AI-Powered SSH Honeypot
-# Project Dependencies (Python 3.12)
-# ==============================================================================
-# Note: Dependencies will be added incrementally as their respective modules
-# are implemented to maintain strict reproducibility, isolate components,
-# and prevent supply chain vulnerabilities.
-#
-# Planned module dependencies:
-# - SSH Honeypot: Async SSH libraries (e.g., asyncssh / paramiko)
-# - Emulation & LLM Backend: Official API SDKs (e.g., google-genai)
-# - Firewall & Detection: Text processing, tokenizers, classification models
-# - Explainability: Interpretability frameworks (e.g., SHAP, Integrated Gradients)
-# - Database: SQLAlchemy, aiosqlite
-# - API & Monitoring: FastAPI, Uvicorn, Pydantic
-# - Testing & Linting: pytest, pytest-asyncio, black, flake8
-# ==============================================================================
+# Runtime dependencies verified in the Python 3.12 project environment.
+fastapi==0.162.2
+google-genai==3.7.0
+httpx==0.28.1
+joblib==1.6.0
+numpy==2.5.4
+paramiko==5.1.0
+python-dotenv==1.2.4
+scikit-learn==1.9.1
+uvicorn==0.54.0

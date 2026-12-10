@@ -1,0 +1,124 @@
+{
+  "schema_name": "deceptra.model_a.annotation",
+  "schema_version": "1.0.0",
+  "dataset_scope": {
+    "source": "Dolphins with Lasers Cowrie command inputs",
+    "provenance": "PUBLIC_DATASET",
+    "current_status": "UNLABELED",
+    "default_threat_verdict": "UNKNOWN",
+    "unknown_is_supervised_class": false,
+    "synthetic_and_publisher_labeled_data": "Must remain in separate source/provenance cohorts and must never be represented as adjudicated Cowrie ground truth."
+  },
+  "annotation_unit": "One command input with bounded prior/following commands from the same session. Annotators may request broader session evidence when needed.",
+  "fields": {
+    "behavior_tags": {
+      "type": "array",
+      "multiple_allowed": true,
+      "values": [
+        "ADMINISTRATION_ACTION",
+        "RECONNAISSANCE_DISCOVERY",
+        "CREDENTIAL_ACCESS_ATTEMPT",
+        "TRANSFER_OR_STAGING_ATTEMPT",
+        "EXECUTION_ATTEMPT",
+        "PERSISTENCE_ATTEMPT",
+        "DEFENSE_EVASION_ATTEMPT",
+        "DATA_ACCESS_OR_EXFILTRATION_ATTEMPT",
+        "LATERAL_MOVEMENT_ATTEMPT",
+        "IMPACT_OR_DISRUPTION_ATTEMPT",
+        "PROMPT_INJECTION_CONTENT",
+        "OTHER_OBSERVED_BEHAVIOR",
+        "UNKNOWN_BEHAVIOR",
+        "AMBIGUOUS_BEHAVIOR"
+      ],
+      "meaning": "Observed or attempted action only. A behavior tag does not establish malicious intent or successful execution."
+    },
+    "threat_verdict": {
+      "type": "string",
+      "required": true,
+      "values": ["BENIGN", "MALICIOUS", "UNKNOWN", "AMBIGUOUS"],
+      "default": "UNKNOWN",
+      "rules": [
+        "Use BENIGN only with sufficient benign context; common shell syntax alone is insufficient.",
+        "Use MALICIOUS only when evidence supports malicious intent, not just a risky command.",
+        "Use UNKNOWN when evidence or context is insufficient or the record is not yet reviewed.",
+        "Use AMBIGUOUS when competing materially different interpretations remain after review."
+      ]
+    },
+    "threat_category": {
+      "type": ["string", "null"],
+      "required_when": "threat_verdict is BENIGN or MALICIOUS",
+      "values": [
+        "BENIGN_ADMINISTRATION",
+        "RECONNAISSANCE",
+        "CREDENTIAL_ACCESS",
+        "MALWARE_OR_EXECUTION",
+        "PERSISTENCE",
+        "DEFENSE_EVASION",
+        "DATA_ACCESS_OR_EXFILTRATION",
+        "LATERAL_MOVEMENT",
+        "IMPACT_OR_DISRUPTION",
+        "PROMPT_INJECTION",
+        "OTHER_THREAT",
+        "UNKNOWN",
+        "AMBIGUOUS"
+      ],
+      "default": "UNKNOWN",
+      "rules": [
+        "For BENIGN, use BENIGN_ADMINISTRATION only when context establishes benign activity.",
+        "For MALICIOUS, choose the best-supported primary category and retain multiple behavior tags when a command chain spans behaviors.",
+        "For UNKNOWN or AMBIGUOUS verdicts, use UNKNOWN or AMBIGUOUS category respectively; do not force a threat class."
+      ]
+    },
+    "annotation_confidence": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "default": null,
+      "definition": "Human annotator confidence in the assigned verdict/category, not model probability. Leave null when unreviewed."
+    },
+    "label_provenance": {
+      "type": "string",
+      "values": [
+        "NOT_ANNOTATED",
+        "RULE_SUGGESTION",
+        "HUMAN_INDEPENDENT",
+        "HUMAN_ADJUDICATED",
+        "PUBLISHER_PROVIDED",
+        "SYNTHETIC_AUTHORED"
+      ],
+      "current_cowrie_value": "NOT_ANNOTATED"
+    },
+    "annotation_status": {
+      "type": "string",
+      "values": ["PENDING", "ANNOTATED", "ADJUDICATED", "DISPUTED", "EXCLUDED_WITH_REASON"]
+    }
+  },
+  "required_review_metadata": [
+    "annotation_id",
+    "source record_id and session_id",
+    "taxonomy_version",
+    "annotator_id",
+    "annotation_status",
+    "threat_verdict",
+    "behavior_tags",
+    "threat_category",
+    "annotation_confidence",
+    "evidence_event_ids",
+    "rationale",
+    "annotation timestamp",
+    "adjudicator identity and rationale when adjudicated"
+  ],
+  "confidence_anchors": {
+    "0.0-0.39": "Weak evidence; prefer UNKNOWN or request context.",
+    "0.4-0.69": "Some evidence but unresolved alternatives; use AMBIGUOUS if both interpretations remain plausible.",
+    "0.7-0.89": "Strong evidence for behavior/verdict with limited uncertainty.",
+    "0.9-1.0": "Direct, corroborated evidence and no material alternative interpretation."
+  },
+  "critical_policy": [
+    "Command syntax is evidence of an attempted action, not proof of success.",
+    "Never use classifier predictions, policy actions, or rule IDs as ground truth.",
+    "Never convert UNKNOWN to BENIGN or MALICIOUS automatically.",
+    "Rule outputs may populate a separate suggestion field only.",
+    "Keep Cowrie labels separate from synthetic examples and public prompt-injection benchmark labels."
+  ]
+}

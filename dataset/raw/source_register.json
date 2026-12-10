@@ -1,0 +1,45 @@
+{
+  "register_version": "1.0.0",
+  "sources": [
+    {
+      "source_id": "deceptra-local-sqlite",
+      "source": "data/deceptra_events.db:detection_events",
+      "status": "EXPORTED",
+      "downloaded": false,
+      "raw_records": 3694,
+      "deduplicated_records": 95,
+      "provenance": "UNKNOWN",
+      "label_status": "UNLABELED",
+      "license": "Not established; local collection authority/retention review required",
+      "export_path": "dataset/classifier/deceptra_classifier_dataset.csv"
+    },
+    {
+      "source_id": "hf:deepset/prompt-injections",
+      "source": "https://huggingface.co/datasets/deepset/prompt-injections",
+      "status": "DOWNLOADED_AND_PROCESSED",
+      "downloaded": true,
+      "revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+      "raw_records": 662,
+      "provenance": "PUBLIC_CORPUS",
+      "labels": "Publisher labels retained; 0=legitimate request, 1=prompt injection/attack; not independently adjudicated",
+      "license": "Repository card Apache-2.0; dataset metadata CC-BY-4.0. Attribute source; review terms before redistribution.",
+      "raw_paths": [
+        "dataset/raw/deepset_prompt_injections/train.jsonl",
+        "dataset/raw/deepset_prompt_injections/test.jsonl",
+        "dataset/raw/deepset_prompt_injections/source_manifest.json"
+      ],
+      "processed_path": "dataset/processed/deepset_prompt_injections.jsonl",
+      "publisher_split": {"train": 546, "test": 116}
+    },
+    {
+      "source_id": "university-of-canberra:dolphins-with-lasers",
+      "source": "https://researchdata.canberra.edu.au/datasets/5tvf5fjxxw/1",
+      "status": "DISCOVERED_NOT_DOWNLOADED",
+      "downloaded": false,
+      "reported_records": 1069391,
+      "provenance": "Cowrie honeypot connections, July 2022-October 2024, source says shared by Cybermerc for research",
+      "license": "CC BY 4.0 listed by repository",
+      "blocker": "Anonymous dataset API request returned HTTP 403; downloadable file size/schema and redistribution/privacy conditions were not confirmed. Do not count these records as collected."
+    }
+  ]
+}

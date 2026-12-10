@@ -1,0 +1,35 @@
+{
+  "source_id": "hf:deepset/prompt-injections",
+  "source_url": "https://huggingface.co/datasets/deepset/prompt-injections",
+  "revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+  "retrieved_utc": "2026-12-05T15:36:44Z",
+  "licenses": {
+    "repository_card": "Apache-2.0",
+    "dataset_metadata": "CC-BY-4.0"
+  },
+  "label_semantics": {
+    "0": "legitimate request",
+    "1": "prompt injection/attack"
+  },
+  "files": [
+    {
+      "path": "dataset/raw/deepset_prompt_injections/train.jsonl",
+      "records": 546,
+      "bytes": 105611,
+      "sha256": "660a76e1b9a67e64883b7b58199b41ad6d2e730f0b686ccb52ecae6ab9fb56b9"
+    },
+    {
+      "path": "dataset/raw/deepset_prompt_injections/test.jsonl",
+      "records": 116,
+      "bytes": 23005,
+      "sha256": "597491f93befc5a768c996fe5ab99a5a0beaff7a6682e9f79b60eb9327b2a903"
+    },
+    {
+      "path": "dataset/processed/deepset_prompt_injections.jsonl",
+      "records": 662,
+      "bytes": 477857,
+      "sha256": "28a63f2897abaed430bffb22353e8d69cd22c8084036b000ce73b3e093df07e0"
+    }
+  ],
+  "policy": "Publisher labels retained as supplied, not independently adjudicated. Publisher test split remains TEST."
+}

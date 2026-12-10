@@ -1,0 +1,22 @@
+{
+  "manifest_version": "1.0.0",
+  "dataset_version": "1.0.0-fixture",
+  "counts": {
+    "source_files_expected": 2,
+    "source_files_processed": 2,
+    "total_events": 12,
+    "unique_sessions": 5,
+    "command_input_events": 7,
+    "valid_command_inputs": 6,
+    "missing_or_empty_command_inputs": 1,
+    "unique_raw_command_strings": 5,
+    "sessions_with_command_events": 3,
+    "malformed_json_lines": 0,
+    "per_file_audit_mismatches": 0,
+    "exact_duplicate_command_records_beyond_first": 0
+  },
+  "label_policy": {
+    "threat_category": "UNKNOWN",
+    "label_confidence": null
+  }
+}

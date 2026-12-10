@@ -4,6 +4,7 @@
 
 # Virtual Environments
 .venv/
+.venv-*/
 venv/
 ENV/
 env/
@@ -21,7 +22,9 @@ __pycache__/
 
 # Database & SQLite files
 *.db
+*.sqlite
 *.sqlite3
+data/
 
 # Testing & Coverage
 .pytest_cache/
@@ -44,3 +47,29 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 .DS_Store
+
+# Review Backups, Local Archives, and Generated Inventories
+app/detection/pipeline.py.backup
+*.backup
+deceptra_review_files.zip
+project_inventory.csv
+inspect_model_a_batch02.py
+
+# Large Local Cowrie Datasets and Full-Corpus Splits (~2.55 GB; kept locally)
+dataset/raw/cowrie/
+dataset/processed/cowrie/
+dataset/splits/cowrie_model_a_prep_v1/
+
+# Unreviewed AI-Draft Workbooks, Personal Office-Metadata Exports, Previews, Duplicates & Stale Checkpoints
+DECEPTRA_Model_A_Annotation_Batch_02_AI_DRAFT.xlsx
+DECEPTRA_Model_A_Annotation_Batch_02_REVISED_AI_DRAFT.xlsx
+dataset/annotation_batches/archive/
+dataset/classifier/DECEPTRA_Model_A_Annotation_Batch_03_AI_SUGGESTIONS.csv
+dataset/classifier/DECEPTRA_Model_A_Annotation_Batch_03_REVIEW_AND_AI_DRAFT.xlsx
+dataset/classifier/annotation_pilot_reviewer1_CORRECTED.xlsx
+dataset/classifier/annotation_pilot_reviewer2_READY.xlsx
+dataset/classifier/.annotation_pilot_reviewer*.preview.png
+dataset/splits/audit/DECEPTRA_Cowrie_Near_Duplicate_Candidates_Top200.csv
+ieee research documen/
+reports/reportsmodel_a_annotation_progress_report.md.docx
+reports/checkpoints/

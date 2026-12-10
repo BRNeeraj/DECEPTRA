@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0-fixture",
+  "session_heldout": {
+    "cross_session_violations": 0,
+    "eligible_templates_crossing_splits": 1
+  },
+  "template_heldout": {
+    "eligible_template_split_violations": 0
+  },
+  "shared_split_command_analysis": {
+    "normalized_command_strings_shared_across_existing_splits": 1,
+    "records_in_shared_strings": 2,
+    "raw_ip_variant_audit": {
+      "groups_with_raw_ip_parameter_variants": 0
+    }
+  }
+}
