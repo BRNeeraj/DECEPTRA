@@ -936,6 +936,86 @@ class TestDashboardEndpoints(unittest.TestCase):
         self.assertEqual(res.status_code, 500)
         self.assertEqual(res.json(), {"error": "Database error verifying event integrity"})
 
+    def test_ai_status_endpoint_distinguishes_components_and_hides_secrets(self) -> None:
+        """Verify GET /api/dashboard/ai-status reports rule/ML/Gemini/fallback truthfully without secrets."""
+        from unittest.mock import patch
+        from app.llm.config import LLMConfig
+
+        secret_key = "AIzaSyFakeSecretKeyValueForTesting9988"
+        cfg_with_key = LLMConfig(api_key=secret_key, model="gemini-3.8-flash")
+
+        with patch("app.dashboard.router.LLMConfig.from_env", return_value=cfg_with_key):
+            res = self.client.get("/api/dashboard/ai-status")
+            self.assertEqual(res.status_code, 200)
+            self.assertNotIn(secret_key, res.text)
+            payload = res.json()
+            self.assertEqual(payload["rule_engine"]["rule_count"], 28)
+            self.assertIn("available", payload["ml_classifier"])
+            self.assertEqual(payload["gemini"]["display_status"], "STATUS UNKNOWN")
+            self.assertTrue(payload["gemini"]["configured"])
+
+        # Missing API key -> PROVIDER UNAVAILABLE + DETERMINISTIC FALLBACK ACTIVE
+        cfg_no_key = LLMConfig(api_key=None, model="gemini-3.8-flash")
+        with patch("app.dashboard.router.LLMConfig.from_env", return_value=cfg_no_key):
+            res_nokey = self.client.get("/api/dashboard/ai-status")
+            self.assertEqual(res_nokey.status_code, 200)
+            g = res_nokey.json()["gemini"]
+            self.assertEqual(g["display_status"], "PROVIDER UNAVAILABLE")
+            self.assertEqual(g["fallback_status"], "DETERMINISTIC FALLBACK ACTIVE")
+
+        # Mocked live probe OK -> LIVE GENERATION AVAILABLE
+        from app.llm.client import LLMResponse, LLMErrorKind
+        with patch("app.dashboard.router.LLMConfig.from_env", return_value=cfg_with_key):
+            with patch("app.dashboard.router.GeminiClient.generate", return_value=LLMResponse(ok=True, text="OK", model="gemini-3.8-flash", attempts=1, latency_ms=42.0)):
+                res_ok = self.client.get("/api/dashboard/ai-status?probe=true")
+                self.assertEqual(res_ok.status_code, 200)
+                self.assertEqual(res_ok.json()["gemini"]["display_status"], "LIVE GENERATION AVAILABLE")
+
+            with patch("app.dashboard.router.GeminiClient.generate", return_value=LLMResponse(ok=False, error_kind=LLMErrorKind.SERVICE_UNAVAILABLE, error_message="503 unavailable", status_code=503, model="gemini-3.8-flash", attempts=3, latency_ms=100.0)):
+                res_503 = self.client.get("/api/dashboard/ai-status?probe=true")
+                self.assertEqual(res_503.status_code, 200)
+                self.assertEqual(res_503.json()["gemini"]["display_status"], "PROVIDER UNAVAILABLE")
+                self.assertEqual(res_503.json()["gemini"]["fallback_status"], "DETERMINISTIC FALLBACK ACTIVE")
+
+    def test_dashboard_html_contains_seven_stage_pipeline_and_ai_states(self) -> None:
+        """Verify dashboard UI includes 7-stage expandable pipeline and required AI/integrity status labels."""
+        html = self.client.get("/").text
+        for stage_num in range(1, 8):
+            self.assertIn(f'data-stage="{stage_num}"', html)
+            self.assertIn(f'id="pipe-detail-{stage_num}"', html)
+        for status_text in (
+            "LIVE_GENERATION_AVAILABLE",
+            "PROVIDER_UNAVAILABLE",
+            "DETERMINISTIC_FALLBACK_ACTIVE",
+            "ANALYSIS_FAILED",
+            "STATUS_UNKNOWN",
+            "PROVIDER UNAVAILABLE",
+            "DETERMINISTIC FALLBACK ACTIVE",
+            "ANALYSIS FAILED",
+            "STATUS UNKNOWN",
+        ):
+            self.assertIn(status_text, html)
+        for integrity_text in ("VERIFIED", "FAILED", "PENDING", "UNKNOWN"):
+            self.assertIn(integrity_text, html)
+
+    def test_dashboard_html_contains_interactive_soc_charts_and_sync(self) -> None:
+        """Verify Overview and Session Risk charts expose tooltips, severity bands, and timeline sync."""
+        html = self.client.get("/").text
+        for required_token in (
+            'id="threat-activity-svg-container"',
+            'id="risk-chart-svg-container"',
+            'id="soc-chart-tooltip"',
+            'id="timeline-selection-bar"',
+            "buildMonotonePath",
+            "severityColorForScore",
+            "attachChartInteractions",
+            "syncTimelineSelection",
+            "formatAxisTimestamp",
+        ):
+            self.assertIn(required_token, html)
+        for sev_hex in ("#16A34A", "#F59E0B", "#DC2626", "#991B1B", "#06B6D4", "#2563EB"):
+            self.assertIn(sev_hex, html)
+
 
 if __name__ == "__main__":
     unittest.main()

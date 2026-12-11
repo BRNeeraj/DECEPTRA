@@ -19,16 +19,23 @@ Guarantees:
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import logging
+import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from app.detection.classifier.model import OfflineLogisticRegressionClassifier
 from app.detection.contracts import PolicyAction, redact_credentials
+from app.detection.rules.definitions import ALL_RULES
 from app.honeypot.server import HoneypotServer, ServerState
+from app.llm.client import GeminiClient, LLMErrorKind
+from app.llm.config import LLMConfig
 from app.storage.repository import SQLiteEventRepository, get_default_repository
 
 logger = logging.getLogger(__name__)
@@ -463,4 +470,210 @@ async def get_dashboard_integrity(request: Request) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"error": "Database error verifying event integrity"},
+        )
+
+
+# --------------------------------------------------------------------------
+# AI / ML / Gemini Provider Status API (Read-Only, Secret-Safe)
+# --------------------------------------------------------------------------
+
+_AI_STATUS_LOCK = threading.Lock()
+_CACHED_ML_INFO: Optional[Dict[str, Any]] = None
+_CACHED_GEMINI_PROBE: Optional[Dict[str, Any]] = None
+
+
+def _get_ml_classifier_status() -> Dict[str, Any]:
+    """Return cached offline ML classifier availability and artifact metadata."""
+    global _CACHED_ML_INFO
+    with _AI_STATUS_LOCK:
+        if _CACHED_ML_INFO is not None:
+            return dict(_CACHED_ML_INFO)
+
+    try:
+        clf = OfflineLogisticRegressionClassifier()
+        info = {
+            "available": bool(clf.is_available),
+            "model_id": str(getattr(clf, "model_id", "deceptra-tfidf-lr")),
+            "model_version": str(getattr(clf, "model_version", "1.0.0")),
+            "engine_type": "Offline TF-IDF + Logistic Regression",
+        }
+    except Exception:
+        info = {
+            "available": False,
+            "model_id": "deceptra-tfidf-lr",
+            "model_version": "unavailable",
+            "engine_type": "Offline TF-IDF + Logistic Regression",
+        }
+
+    with _AI_STATUS_LOCK:
+        _CACHED_ML_INFO = info
+        return dict(info)
+
+
+def _run_gemini_probe(llm_config: LLMConfig) -> Dict[str, Any]:
+    """Execute a bounded minimal connectivity check against the Gemini Interactions API."""
+    client = GeminiClient(config=llm_config)
+    result = client.generate(
+        prompt="Reply with OK",
+        system_instruction="Reply with OK.",
+    )
+    checked_at = time.time()
+
+    if result.ok and result.text.strip():
+        return {
+            "configured": True,
+            "model": llm_config.model,
+            "status_key": "LIVE_GENERATION_AVAILABLE",
+            "display_status": "LIVE GENERATION AVAILABLE",
+            "fallback_status": "DETERMINISTIC FALLBACK STANDBY",
+            "http_status": 200,
+            "error_kind": None,
+            "attempts": int(result.attempts),
+            "latency_ms": round(float(result.latency_ms), 1),
+            "last_checked_at": checked_at,
+            "safe_reason": (
+                f"Gemini Interactions API responded in {result.latency_ms:.0f} ms "
+                f"({result.attempts} attempt(s))."
+            ),
+        }
+
+    err_kind = result.error_kind.value if result.error_kind else "unknown"
+    raw_msg = llm_config.redact_secret(result.error_message or "")
+    safe_msg = redact_credentials(raw_msg)[:220]
+
+    if result.error_kind in (
+        LLMErrorKind.SERVICE_UNAVAILABLE,
+        LLMErrorKind.RATE_LIMITED,
+        LLMErrorKind.TIMEOUT,
+        LLMErrorKind.MISSING_API_KEY,
+    ):
+        status_key = "PROVIDER_UNAVAILABLE"
+        display_status = "PROVIDER UNAVAILABLE"
+    else:
+        status_key = "ANALYSIS_FAILED"
+        display_status = "ANALYSIS FAILED"
+
+    http_note = f" (HTTP {result.status_code})" if result.status_code else ""
+    fallback_note = safe_msg or f"Gemini {err_kind}{http_note}; deterministic ShellEmulator fallback active."
+
+    return {
+        "configured": llm_config.has_api_key,
+        "model": llm_config.model,
+        "status_key": status_key,
+        "display_status": display_status,
+        "fallback_status": "DETERMINISTIC FALLBACK ACTIVE",
+        "http_status": result.status_code,
+        "error_kind": err_kind,
+        "attempts": int(result.attempts),
+        "latency_ms": round(float(result.latency_ms), 1),
+        "last_checked_at": checked_at,
+        "safe_reason": fallback_note,
+    }
+
+
+@dashboard_router.get("/api/dashboard/ai-status", summary="AI, ML, Rule Engine & Gemini Provider Status")
+async def get_dashboard_ai_status(
+    probe: bool = Query(default=False, description="Run bounded live Gemini connectivity check"),
+) -> JSONResponse:
+    """
+    Report truthful status of DECEPTRA's distinct detection and generation components:
+    - Rule-based detection engine (28 deterministic rules)
+    - Offline ML classifier (scikit-learn TF-IDF + Logistic Regression)
+    - Gemini LLM provider connectivity (never exposes API keys)
+    - Deterministic ShellEmulator fallback status
+    """
+    try:
+        llm_config = LLMConfig.from_env(load_dotenv_file=True)
+        ml_info = _get_ml_classifier_status()
+        rule_info = {
+            "available": True,
+            "rule_count": len(ALL_RULES),
+            "categories": [
+                "PROMPT_INJECTION",
+                "LLM_MANIPULATION",
+                "CREDENTIAL_ACCESS",
+                "RECONNAISSANCE",
+                "BENIGN_SHELL",
+            ],
+        }
+
+        if probe:
+            if not llm_config.has_api_key:
+                gemini_info = {
+                    "configured": False,
+                    "model": llm_config.model,
+                    "status_key": "PROVIDER_UNAVAILABLE",
+                    "display_status": "PROVIDER UNAVAILABLE",
+                    "fallback_status": "DETERMINISTIC FALLBACK ACTIVE",
+                    "http_status": None,
+                    "error_kind": LLMErrorKind.MISSING_API_KEY.value,
+                    "attempts": 0,
+                    "latency_ms": None,
+                    "last_checked_at": time.time(),
+                    "safe_reason": "Gemini API key not configured; deterministic ShellEmulator fallback active.",
+                }
+            else:
+                gemini_info = await asyncio.to_thread(_run_gemini_probe, llm_config)
+            with _AI_STATUS_LOCK:
+                global _CACHED_GEMINI_PROBE
+                _CACHED_GEMINI_PROBE = dict(gemini_info)
+        else:
+            with _AI_STATUS_LOCK:
+                cached = dict(_CACHED_GEMINI_PROBE) if _CACHED_GEMINI_PROBE is not None else None
+            if (
+                cached is not None
+                and cached.get("configured") == llm_config.has_api_key
+                and cached.get("model") == llm_config.model
+            ):
+                gemini_info = cached
+            elif not llm_config.has_api_key:
+                gemini_info = {
+                    "configured": False,
+                    "model": llm_config.model,
+                    "status_key": "PROVIDER_UNAVAILABLE",
+                    "display_status": "PROVIDER UNAVAILABLE",
+                    "fallback_status": "DETERMINISTIC FALLBACK ACTIVE",
+                    "http_status": None,
+                    "error_kind": LLMErrorKind.MISSING_API_KEY.value,
+                    "attempts": 0,
+                    "latency_ms": None,
+                    "last_checked_at": None,
+                    "safe_reason": "Gemini API key not configured; deterministic ShellEmulator fallback active.",
+                }
+            else:
+                gemini_info = {
+                    "configured": True,
+                    "model": llm_config.model,
+                    "status_key": "STATUS_UNKNOWN",
+                    "display_status": "STATUS UNKNOWN",
+                    "fallback_status": "DETERMINISTIC FALLBACK ACTIVE",
+                    "http_status": None,
+                    "error_kind": None,
+                    "attempts": 0,
+                    "latency_ms": None,
+                    "last_checked_at": None,
+                    "safe_reason": (
+                        "API key configured; live endpoint not yet verified. "
+                        "Use 'Check Gemini Connectivity' to probe provider availability."
+                    ),
+                }
+
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={
+                "rule_engine": rule_info,
+                "ml_classifier": ml_info,
+                "gemini": gemini_info,
+                "fallback": {
+                    "engine": "ShellEmulator (In-Memory VFS)",
+                    "status": gemini_info["fallback_status"],
+                    "policy_gating": "FLAG-only adaptive LLM; ALLOW uses ShellEmulator; BLOCK/ESCALATE bypass both.",
+                },
+            },
+        )
+    except Exception as exc:
+        _log_safe_exception("get_dashboard_ai_status", exc)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"error": "Unable to retrieve AI component status"},
         )
