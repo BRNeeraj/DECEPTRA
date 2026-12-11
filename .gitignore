@@ -73,3 +73,6 @@ dataset/splits/audit/DECEPTRA_Cowrie_Near_Duplicate_Candidates_Top200.csv
 ieee research documen/
 reports/reportsmodel_a_annotation_progress_report.md.docx
 reports/checkpoints/
+
+# Local LLM integration backups
+backup_llm_before_ollama/

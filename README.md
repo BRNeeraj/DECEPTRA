@@ -2,7 +2,7 @@
 
 **Project Full Form:** DECEPTRA – Deception-Enabled Cybersecurity Platform for Threat Recognition and Analysis
 
-DECEPTRA is a controlled, localhost-only research prototype for studying prompt-injection and related threats in an AI-assisted SSH honeypot. It combines an interactive simulated Linux terminal with rule-based and machine-learning detection, risk-based policy, optional Gemini-generated terminal output, a response firewall, SQLite forensic records, and a FastAPI dashboard.
+DECEPTRA is a controlled, localhost-only research prototype for studying prompt-injection and related threats in an AI-assisted SSH honeypot. It combines an interactive simulated Linux terminal with rule-based and machine-learning detection, risk-based policy, configurable LLM-generated terminal output (local Ollama is the currently validated provider), a response firewall, SQLite forensic records, and a FastAPI dashboard.
 
 > **Safety scope:** DECEPTRA is for local research and demonstrations. Keep SSH and FastAPI bound to 127.0.0.1. Do not expose the unauthenticated dashboard/API or honeypot to a public network.
 
@@ -32,8 +32,8 @@ SSH client (127.0.0.1:2222)
   → local TF-IDF / Logistic Regression classifier (V1 default)
   → hybrid risk assessment and policy decision
       ALLOW / ineligible FLAG → deterministic in-memory ShellEmulator
-      eligible FLAG → optional Gemini Interactions API request
-      BLOCK / ESCALATE → bypass ordinary shell and Gemini
+      eligible FLAG → configured LLM provider (Ollama in the validated local setup)
+      BLOCK / ESCALATE → bypass ordinary shell and LLM generation
   → ResponseFirewall checks generated output
       accepted text → SSH terminal output only
       errors / invalid / rejected output → deterministic shell fallback
@@ -49,7 +49,8 @@ The SSH server accepts interactive shell requests; non-interactive execution, SF
 - FastAPI and Uvicorn for the local web service
 - Paramiko for the SSH honeypot
 - scikit-learn, TF-IDF, and Logistic Regression for offline classification
-- google-genai for optional Gemini Interactions API calls
+- Ollama for local open-weight LLM inference (Gemma 3 4B tested)
+- google-genai for the optional Gemini provider
 - SQLite through Python's standard-library sqlite3
 - pytest for automated tests
 
@@ -78,23 +79,46 @@ Risk scores range from 0 to 100. Thresholds in app/detection/policy.py:
 | Risk score | Policy | Behavior |
 |---:|---|---|
 | below 30 | ALLOW | Run through the deterministic virtual shell. |
-| 30 to below 60 | FLAG | Record suspicious input. Only eligible FLAG commands may request Gemini; otherwise use the virtual shell. |
-| 60 to below 85 | BLOCK | Skip ordinary shell and Gemini; return a simulated denial. |
-| 85 and above | ESCALATE | Skip ordinary shell and Gemini; return a simulated security-violation response. Default policy does not automatically close the session. |
+| 30 to below 60 | FLAG | Record suspicious input. Only eligible FLAG commands may request the configured LLM provider; otherwise use the virtual shell. |
+| 60 to below 85 | BLOCK | Skip ordinary shell and LLM generation; return a simulated denial. |
+| 85 and above | ESCALATE | Skip ordinary shell and LLM generation; return a simulated security-violation response. Default policy does not automatically close the session. |
 
 The result depends on current code, classifier artifact, and session context. Do not promise a fixed classification for every wording variant.
 
-## Adaptive Gemini Integration
+## Adaptive LLM Integration
 
-Gemini is optional. app/llm/config.py reads GEMINI_API_KEY first and falls back to LLM_API_KEY. Model precedence is GEMINI_MODEL, then LLM_MODEL, then the application default gemini-4-hydrogen. Configured model IDs are preserved and not silently replaced. The sample .env.example sets LLM_MODEL=gemini-3.8-flash; actual model availability depends on the API.
+DECEPTRA supports a configurable LLM provider. The currently validated local configuration uses Ollama with the `gemma3:4b` model. The model runs through the local Ollama service; DECEPTRA sends eligible `FLAG` requests to that service and does not need a Gemini API key for this configuration.
 
-The Gemini client uses bounded timeouts and retries and calls the Interactions API with store=False. Only eligible FLAG input may use generation. ALLOW input uses the deterministic shell; BLOCK and ESCALATE bypass Gemini and ordinary shell execution. Without a usable API key, local detection and the dashboard still work.
+### Local Ollama setup
 
-When Gemini is unavailable, times out, returns empty/invalid output, or the firewall rejects its text, DECEPTRA falls back to deterministic virtual-shell behavior. A mocked test is not evidence of live API success. The optional probe sends a real minimal request when configured:
+Install Ollama, make sure its local service is running, and download the model:
 
 ~~~powershell
-python scripts/verify_gemini_connectivity.py
+ollama pull gemma3:4b
+ollama list
 ~~~
+
+The default local Ollama endpoint is `http://127.0.0.1:11434`. Configure the DECEPTRA project's `.env` file with:
+
+~~~dotenv
+LLM_PROVIDER=ollama
+OLLAMA_MODEL=gemma3:4b
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+LLM_TIMEOUT_SECONDS=30
+LLM_MAX_RETRIES=0
+~~~
+
+These settings apply to DECEPTRA only. Keep the endpoint on loopback; do not expose the local model service to an untrusted network. `LLM_MAX_RETRIES=0` disables application-level retries for the local model request.
+
+### Optional Gemini provider
+
+The existing Google GenAI client remains available as an optional provider. It requires a valid Gemini API key and an explicitly configured Gemini provider. Gemini is not required for the validated Ollama setup. Do not run the live Gemini connectivity probe unless you intend to make a real API request.
+
+For either provider, only eligible `FLAG` input may invoke generation. `ALLOW` input uses the deterministic shell; `BLOCK` and `ESCALATE` bypass LLM generation and ordinary shell execution.
+
+The local `gemma3:4b` integration has been exercised through DECEPTRA successfully. Ordinary benign commands may still be handled by the deterministic emulator; do not assume every SSH response was generated by the LLM.
+
+If the configured provider is unavailable, times out, returns empty or invalid output, or the response firewall rejects its text, DECEPTRA falls back to deterministic virtual-shell behavior. Mocked provider tests do not by themselves demonstrate live model connectivity.
 
 ## Response Firewall
 
@@ -102,7 +126,7 @@ app/firewall/response_firewall.py validates and sanitizes model output before it
 
 ## SQLite Forensic Storage
 
-The default SQLite database is `data/deceptra_events.db`, configured in `app/storage/repository.py`. Event records include a redacted input preview, cryptographic input hash, matched rules, ML fields when available, risk assessment, policy action, and safe explanation. Newly inserted events are sealed with canonical SHA-256 hash chaining (`event_hash` and `previous_event_hash`) verified by `SQLiteEventRepository.verify_integrity()`; on migrated databases, pre-existing unsealed rows (`event_hash IS NULL` before the chain starts) are counted as legacy records, while tampering or unsealed gaps after the chain begins are flagged as integrity errors. Credentials are redacted from human-readable previews. Raw Gemini completion text is not persisted with detection events, so the dashboard may show it as unavailable.
+The default SQLite database is `data/deceptra_events.db`, configured in `app/storage/repository.py`. Event records include a redacted input preview, cryptographic input hash, matched rules, ML fields when available, risk assessment, policy action, and safe explanation. Newly inserted events are sealed with canonical SHA-256 hash chaining (`event_hash` and `previous_event_hash`) verified by `SQLiteEventRepository.verify_integrity()`; on migrated databases, pre-existing unsealed rows (`event_hash IS NULL` before the chain starts) are counted as legacy records, while tampering or unsealed gaps after the chain begins are flagged as integrity errors. Credentials are redacted from human-readable previews. Raw LLM completion text is not persisted with detection events, so the dashboard may show it as unavailable.
 
 Dashboard Reset All resets browser-side preferences and returns to Overview. It does not delete SQLite records or change backend configuration.
 
@@ -132,17 +156,17 @@ app/
   emulator/        In-memory virtual filesystem and simulated shell
   firewall/        Generated-response validation and sanitization
   honeypot/        SSH config, authentication, server, and session handling
-  llm/             Gemini config, SDK client, and adaptive generator
+  llm/             Provider configuration, Ollama/Gemini clients, and adaptive generator
   storage/         SQLite models, schema, and repository
 data/              Default SQLite event database
 dataset/splits/    Evaluation datasets and manifests
 experiments/       Model and pipeline evaluations
 reports/           Audit, evaluation, and research reports
-scripts/           Validators and Gemini connectivity probe
+scripts/           Validators and optional provider connectivity utilities
 tests/             Unit/integration tests (`conftest.py`, `fixtures/cowrie/`, core & optional corpus suites)
 requirements.txt   Pinned runtime dependencies
 requirements-dev.txt Runtime dependencies plus pytest
-.env.example       Optional local Gemini configuration template
+.env.example       Environment configuration template
 README.md          Project architecture and setup
 USER_GUIDE.txt     Windows PowerShell usage guide
 ~~~
@@ -168,10 +192,10 @@ Verify environment and runtime imports:
 ~~~powershell
 python --version
 python -m pip check
-python -c "import fastapi, google.genai, paramiko, sklearn, dotenv, joblib; print('Runtime imports OK')"
+python -c "import fastapi, httpx, paramiko, sklearn, dotenv, joblib; print('Runtime imports OK')"
 ~~~
 
-Optional Gemini setup: if `.env` does not exist, copy `.env.example` to `.env`, then enter your API key locally as `GEMINI_API_KEY=...` . Keep `.env` out of source control and never include a key in reports or screenshots. Optional settings include `GEMINI_MODEL`, `LLM_MODEL`, `LLM_TEMPERATURE`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, and `LLM_MAX_OUTPUT_TOKENS`. SSH port override is `DECEPTRA_SSH_PORT`; SSH bind address remains fixed to `127.0.0.1`.
+For the validated local Ollama setup, create or edit the project `.env` file and add the Ollama settings shown in [Adaptive LLM Integration](#adaptive-llm-integration). Do not overwrite an existing working `.env` file. Keep `.env` out of source control and never include credentials in reports or screenshots. The optional Gemini provider uses `GEMINI_API_KEY` and its provider-specific model settings. SSH port override is `DECEPTRA_SSH_PORT`; SSH bind address remains fixed to `127.0.0.1`.
 
 ### Clean-Clone Setup (Without `.env` or Optional Cowrie Corpora)
 
@@ -188,7 +212,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ~~~
 
-Without `.env` or `data/deceptra_events.db`, DECEPTRA starts normally, initializes an empty `data/deceptra_events.db` SQLite schema, runs local rules/ML/VFS/dashboard/integrity verification, and falls back deterministically to `ShellEmulator` when Gemini is unconfigured or unavailable.
+Without `.env` or `data/deceptra_events.db`, DECEPTRA starts normally, initializes an empty `data/deceptra_events.db` SQLite schema, and runs local rules/ML/VFS/dashboard/integrity functionality. Adaptive generation uses deterministic `ShellEmulator` fallback when the configured LLM provider is unconfigured or unavailable.
 
 ## Start the Application
 
@@ -241,7 +265,7 @@ The 161-record synthetic V2 validator checks schema, labels, provenance, hashes,
 - SSH is configured for 127.0.0.1; Uvicorn must also be started on 127.0.0.1.
 - Attacker commands are interpreted by the application emulator and in-memory virtual filesystem, not a host shell.
 - The dashboard/API is unauthenticated; do not expose it publicly.
-- Gemini requires a usable key, network connectivity, model access, and service availability. It is optional and fallback behavior should be reported honestly.
+- Ollama requires the local Ollama service and configured model to be available. The optional Gemini provider requires a usable API key, network connectivity, model access, and service availability. Provider fallback behavior should be reported honestly.
 - An in-memory fit on the original 84-record training prefix reproduces V1's vocabulary and weights exactly. The artifact does not store a training-data digest, and no dedicated version-locked V1 training runner exists, so historical provenance remains partially unverified.
 - The 200-sample V2.1 training corpus is synthetic. The 22- and 54-sample evaluation sets were previously examined and are exploratory, not untouched independent test sets.
 - Synthetic results do not represent real-world attacker performance. Review benchmark annotations and artifact provenance before making research-paper claims.

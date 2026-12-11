@@ -13,6 +13,7 @@ from typing import Optional, Tuple
 
 from app.detection.contracts import redact_credentials
 from app.llm.client import GeminiClient, LLMErrorKind
+from app.llm.ollama_client import OllamaClient
 from app.llm.config import LLMConfig
 
 _MAX_PROMPT_COMMAND_CHARS = 1024
@@ -98,11 +99,16 @@ class AdaptiveResponseGenerator:
         else:
             resolved_config = config if config is not None else LLMConfig.from_env()
             self.config = resolved_config
-            self.client = GeminiClient(config=resolved_config)
+            if resolved_config.provider == "ollama":
+                self.client = OllamaClient(config=resolved_config)
+            else:
+                self.client = GeminiClient(config=resolved_config)
 
     @property
     def is_available(self) -> bool:
-        """Return True when Gemini credentials are configured."""
+        """Return whether the selected provider is configured for use."""
+        if self.config.provider == "ollama":
+            return self.client.is_configured
         return self.client.is_configured
 
     def generate_response(self, context: AdaptiveRequestContext) -> AdaptiveGenerationResult:
@@ -119,7 +125,7 @@ class AdaptiveResponseGenerator:
             return AdaptiveGenerationResult(
                 ok=False,
                 error_kind=LLMErrorKind.MISSING_API_KEY,
-                error_message="Adaptive LLM unavailable: API key not configured",
+                error_message="Adaptive LLM unavailable: selected provider is not configured",
                 model=self.config.model,
             )
 

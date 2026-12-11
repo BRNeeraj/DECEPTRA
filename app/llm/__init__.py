@@ -2,11 +2,12 @@
 Adaptive LLM layer for DECEPTRA.
 
 Exports environment configuration (`LLMConfig`), bounded Gemini Interactions client
-(`GeminiClient`, `LLMResponse`, `LLMErrorKind`), and read-only honeypot response
+(`GeminiClient`, `OllamaClient`, `LLMResponse`, `LLMErrorKind`), and read-only honeypot response
 generation (`AdaptiveResponseGenerator`, `AdaptiveRequestContext`, `AdaptiveGenerationResult`).
 """
 
 from app.llm.client import GeminiClient, LLMErrorKind, LLMResponse
+from app.llm.ollama_client import OllamaClient
 from app.llm.config import (
     DEFAULT_LLM_MAX_OUTPUT_TOKENS,
     DEFAULT_LLM_MAX_RETRIES,
@@ -34,6 +35,7 @@ __all__ = [
     "GeminiClient",
     "HONEYPOT_SYSTEM_INSTRUCTION",
     "LLMConfig",
+    "OllamaClient",
     "LLMErrorKind",
     "LLMResponse",
 ]

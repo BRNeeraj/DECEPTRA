@@ -1,8 +1,8 @@
 """
 Environment-backed configuration for DECEPTRA's Adaptive LLM layer.
 
-Loads Gemini API credentials and bounded runtime parameters via python-dotenv
-without ever exposing secrets in representations, logs, or error messages.
+Loads provider selection, Gemini credentials, and bounded runtime parameters
+via python-dotenv without exposing secrets in representations or diagnostics.
 """
 
 from __future__ import annotations
@@ -16,6 +16,9 @@ from typing import Optional
 from dotenv import load_dotenv
 
 DEFAULT_LLM_MODEL = "gemini-4-hydrogen"
+DEFAULT_LLM_PROVIDER = "gemini"
+DEFAULT_OLLAMA_MODEL = "gemma3:4b"
+DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 DEFAULT_LLM_TEMPERATURE = 0.2
 DEFAULT_LLM_TIMEOUT_SECONDS = 5.0
 DEFAULT_LLM_MAX_RETRIES = 2
@@ -113,6 +116,9 @@ class LLMConfig:
 
     api_key: Optional[str] = field(default=None, repr=False)
     model: str = DEFAULT_LLM_MODEL
+    provider: str = DEFAULT_LLM_PROVIDER
+    ollama_model: str = DEFAULT_OLLAMA_MODEL
+    ollama_base_url: str = DEFAULT_OLLAMA_BASE_URL
     temperature: float = DEFAULT_LLM_TEMPERATURE
     timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS
     max_retries: int = DEFAULT_LLM_MAX_RETRIES
@@ -121,6 +127,27 @@ class LLMConfig:
     def __post_init__(self) -> None:
         normalized_key = _normalize_api_key(self.api_key)
         normalized_model = _normalize_model_name(self.model)
+        provider = str(self.provider).strip().lower() if isinstance(self.provider, str) else DEFAULT_LLM_PROVIDER
+        if provider not in {"gemini", "ollama"}:
+            provider = DEFAULT_LLM_PROVIDER
+        ollama_model = self.ollama_model.strip() if isinstance(self.ollama_model, str) else ""
+        if not ollama_model:
+            ollama_model = DEFAULT_OLLAMA_MODEL
+        base_url = self.ollama_base_url.strip().rstrip("/") if isinstance(self.ollama_base_url, str) else ""
+        if not base_url:
+            base_url = DEFAULT_OLLAMA_BASE_URL
+        # The local provider must never send prompts to a remote host.
+        from urllib.parse import urlparse
+        from ipaddress import ip_address
+        parsed = urlparse(base_url)
+        host = parsed.hostname or ""
+        is_loopback = host.lower() == "localhost"
+        try:
+            is_loopback = is_loopback or ip_address(host).is_loopback
+        except ValueError:
+            pass
+        if parsed.scheme != "http" or not is_loopback or parsed.username or parsed.password:
+            base_url = DEFAULT_OLLAMA_BASE_URL
 
         temp = float(self.temperature) if isinstance(self.temperature, (int, float)) else DEFAULT_LLM_TEMPERATURE
         if not math.isfinite(temp):
@@ -148,6 +175,9 @@ class LLMConfig:
 
         object.__setattr__(self, "api_key", normalized_key)
         object.__setattr__(self, "model", normalized_model)
+        object.__setattr__(self, "provider", provider)
+        object.__setattr__(self, "ollama_model", ollama_model)
+        object.__setattr__(self, "ollama_base_url", base_url)
         object.__setattr__(self, "temperature", temp)
         object.__setattr__(self, "timeout_seconds", timeout)
         object.__setattr__(self, "max_retries", retries)
@@ -168,8 +198,10 @@ class LLMConfig:
         key_state = "[CONFIGURED]" if self.has_api_key else "None"
         return (
             f"LLMConfig(api_key={key_state}, model={self.model!r}, "
-            f"temperature={self.temperature}, timeout_seconds={self.timeout_seconds}, "
-            f"max_retries={self.max_retries}, max_output_tokens={self.max_output_tokens})"
+            f"provider={self.provider!r}, ollama_model={self.ollama_model!r}, "
+            f"ollama_base_url={self.ollama_base_url!r}, temperature={self.temperature}, "
+            f"timeout_seconds={self.timeout_seconds}, max_retries={self.max_retries}, "
+            f"max_output_tokens={self.max_output_tokens})"
         )
 
     @classmethod
@@ -224,6 +256,9 @@ class LLMConfig:
         return cls(
             api_key=raw_key,
             model=model,
+            provider=os.environ.get("LLM_PROVIDER", DEFAULT_LLM_PROVIDER),
+            ollama_model=os.environ.get("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL),
+            ollama_base_url=os.environ.get("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL),
             temperature=temperature,
             timeout_seconds=timeout_seconds,
             max_retries=max_retries,
